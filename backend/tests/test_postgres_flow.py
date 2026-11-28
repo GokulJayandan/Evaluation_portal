@@ -8,6 +8,7 @@ import httpx
 import pytest
 from openpyxl import load_workbook
 from decimal import Decimal
+from redis.asyncio import Redis
 from sqlalchemy import update
 from sqlalchemy.exc import DBAPIError
 
@@ -32,6 +33,19 @@ async def update_password(client, csrf, old):
         "new_password": "Secure-Integration-Password-2026!",
     })
     assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_redis_service_connection_and_round_trip():
+    client = Redis.from_url(os.environ["APP_REDIS_URL"], decode_responses=True)
+    key = f"evalu8:integration:{uuid4().hex}"
+    try:
+        assert await client.ping() is True
+        assert await client.set(key, "ready", ex=30) is True
+        assert await client.get(key) == "ready"
+    finally:
+        await client.delete(key)
+        await client.aclose()
 
 
 @pytest.mark.asyncio
