@@ -1,4 +1,4 @@
-# Evalu8 â€” Hackathon Evaluation Platform
+# Evalu8 — Hackathon Evaluation Platform
 
 Multi-event hackathon judging with separate administrator and evaluator portals, a FastAPI API, PostgreSQL score storage, criteria versioning, audit history, and Excel results export.
 
@@ -57,4 +57,3 @@ npm run build
 - [Development checklist](DEVELOPMENT_CHECKLIST.md)
 
 No real event or evaluator data is seeded by default. Use the management command for the initial admin and the admin portal for evaluator/event data.
-

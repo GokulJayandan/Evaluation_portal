@@ -95,4 +95,14 @@ Prefer Redis-backed rate limiting with atomic operations and shared TTL across A
 - `evaluations(event_id,state,team_id)`; `evaluations(evaluator_id,event_id,updated_at DESC)`; unique evaluator/team/event key.
 - `evaluation_scores(criterion_id)` only if criterion reports need it; PK supports evaluation detail retrieval.
 - `evaluation_revisions(evaluation_id,revision DESC)`; `audit_logs(event_id,occurred_at DESC)` and `(actor_id,occurred_at DESC)`.
-- `sessions(user_id)`, active-session lookup and e
+- `sessions(user_id)`, active-session lookup and expiry cleanup indexes.
+- All FK columns indexed where PostgreSQL does not already index them through a unique/PK index.
+- Check nonnegative score and maximum marks, allowed status enums, timestamp ordering, bounded decimal precision, and event-scoped composite references.
+
+## Transaction and migration notes
+
+Migrations are Alembic-managed and reviewed; do not use `create_all()` as deployment schema management. Use expand/contract migrations for deployments that may overlap API versions. Seed no production sample data. Restrict the runtime DB role to necessary table DML and sequence use; a separate migration role owns schema changes. Connection-pool settings must fit provider limits and account for all app replicas. Exercise migration upgrade and downgrade/restore policy in CI; destructive downgrades that lose scores are prohibited.
+
+## Open policy decisions
+
+Before implementation: decide event duplicate-name rules, evaluator history after membership revocation, retention/anonymization, maximum total score, allowed precision range, criteria transition workflow, invalidation/restoration semantics, and whether result snapshots are persisted or computed on demand. Default ranking ties share rank.

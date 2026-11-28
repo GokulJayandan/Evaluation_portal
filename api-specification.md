@@ -103,4 +103,8 @@ XLSX contains event metadata, leaderboard, criterion marks/averages, evaluation 
 
 ## Health and operations
 
-`GET /health/live` reports process liveness. `GET /health/ready` checks database and required dependencies without returning secrets or dependency details. Metrics are private to the deployment/monitoring network. OpenAPI is disabled or access-co
+`GET /health/live` reports process liveness. `GET /health/ready` checks database and required dependencies without returning secrets or dependency details. Metrics are private to the deployment/monitoring network. OpenAPI is disabled or access-controlled in production according to deployment policy.
+
+## API contract tests
+
+Every route gets schema, status, access, pagination, and error-shape tests. Sensitive routes require negative tests for anonymous access, wrong role, unassigned event, cross-event IDs, disabled account, lock race, evaluator ownership, CSRF, stale revisions, idempotency replay/mismatch, and validation boundaries. Generated OpenAPI compatibility is checked in CI after implementation begins.
