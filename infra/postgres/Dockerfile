@@ -1,4 +1,7 @@
 FROM postgres:18.7-bookworm
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 COPY backend/init-local-db.sh /docker-entrypoint-initdb.d/01-roles.sh
 RUN chmod 0555 /docker-entrypoint-initdb.d/01-roles.sh
 USER postgres
