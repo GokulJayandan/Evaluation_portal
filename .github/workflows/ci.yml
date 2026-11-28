@@ -150,6 +150,33 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          format: json
+          output: trivy-backend-image.json
+      - name: Locate backend image findings
+        if: always()
+        run: |
+          if [ ! -s trivy-backend-image.json ]; then
+            echo "Trivy JSON report was not created."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("trivy-backend-image.json").read_text())
+          for result in report.get("Results", []):
+              for finding in result.get("Vulnerabilities", []):
+                  layer = finding.get("Layer") or {}
+                  print(
+                      "TRIVY_FINDING"
+                      f" id={finding.get('VulnerabilityID')}"
+                      f" package={finding.get('PkgName')}"
+                      f" version={finding.get('InstalledVersion')}"
+                      f" fixed={finding.get('FixedVersion')}"
+                      f" path={finding.get('PkgPath')}"
+                      f" layer={layer.get('DiffID') or layer.get('Digest')}"
+                  )
+          PY
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
