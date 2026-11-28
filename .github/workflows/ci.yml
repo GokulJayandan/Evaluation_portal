@@ -23,11 +23,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     defaults:
       run:
         working-directory: backend
     env:
       APP_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hackathon
+      APP_REDIS_URL: redis://localhost:6379/0
       RUN_DB_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,6 +192,19 @@ jobs:
         run: |
           docker image inspect "evalu8-backend:${GITHUB_SHA}" --format 'ROOTFS_LAYERS={{json .RootFS.Layers}}'
           docker history --no-trunc --format 'HISTORY={{.CreatedBy}}' "evalu8-backend:${GITHUB_SHA}"
+      - name: Inspect backend Python package sources
+        if: always()
+        run: |
+          docker run --rm --entrypoint python "evalu8-backend:${GITHUB_SHA}" -c '
+          import importlib.metadata as metadata
+          wanted = {"msgpack", "setuptools", "urllib3"}
+          for dist in metadata.distributions():
+              name = (dist.metadata.get("Name") or "").lower()
+              if name in wanted:
+                  print(f"PYTHON_DIST name={name} version={dist.version} path={dist._path}")
+          '
+          docker run --rm --entrypoint sh "evalu8-backend:${GITHUB_SHA}" -c \
+            'dpkg-query -W -f="DPKG name=${binary:Package} version=${Version}\n" "python3-msgpack" "python3-setuptools" "python3-urllib3" 2>/dev/null || true'
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
