@@ -1,0 +1,59 @@
+name: Staging ZAP baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_staging_scan:
+        description: Confirm this is the approved isolated staging target
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  zap-baseline:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Validate approved staging target
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          APPROVE_STAGING_SCAN: ${{ inputs.approve_staging_scan }}
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          target = os.environ.get("STAGING_URL", "").strip()
+          if os.environ.get("APPROVE_STAGING_SCAN") != "true":
+              raise SystemExit("Explicitly confirm the staging-only scan input before continuing.")
+          parsed = urlparse(target)
+          host = (parsed.hostname or "").lower().rstrip(".")
+          if parsed.scheme != "https" or not host:
+              raise SystemExit("Set STAGING_URL as the actual HTTPS origin in the protected staging GitHub environment.")
+          if host == "4c.in" or host.endswith(".4c.in") or host.endswith(".invalid"):
+              raise SystemExit("Refusing production or placeholder target.")
+          if parsed.username or parsed.password or parsed.query or parsed.fragment:
+              raise SystemExit("STAGING_URL must be an origin/path without credentials, query, or fragment.")
+          print(f"Approved staging target host: {host}")
+          PY
+      - name: Run passive ZAP baseline scan
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          mkdir -p zap-report
+          docker run --rm \
+            -v "$PWD/zap-report:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "$STAGING_URL" -m 1 \
+            -J zap.json -r zap.html -w zap.md
+      - name: Upload ZAP reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-staging-baseline-${{ github.run_id }}
+          path: zap-report/
+          if-no-files-found: warn
+          retention-days: 14
