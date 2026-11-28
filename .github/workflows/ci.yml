@@ -177,6 +177,11 @@ jobs:
                       f" layer={layer.get('DiffID') or layer.get('Digest')}"
                   )
           PY
+      - name: Map backend image layers
+        if: always()
+        run: |
+          docker image inspect "evalu8-backend:${GITHUB_SHA}" --format 'ROOTFS_LAYERS={{json .RootFS.Layers}}'
+          docker history --no-trunc --format 'HISTORY={{.CreatedBy}}' "evalu8-backend:${GITHUB_SHA}"
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
