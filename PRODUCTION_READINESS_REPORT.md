@@ -5,12 +5,12 @@
 **Repository:** [GokulJayandan/Evaluation_portal](https://github.com/GokulJayandan/Evaluation_portal) (public; visibility unchanged)
 **Latest audited application code commit and CI-verified head:** `72a92f8` (`audit/predeploy-perf-security`)
 **Audit implementation commit:** `69cee26`; `72a92f8` excludes Playwright specs from Vitest discovery.
-**Latest verified report-only revision:** `b982fd0` (both hosted triggers passed)
+**Report state checked at:** `d423ce1` (documentation-only commit; application code remains at `72a92f8`)
 **Current `main` commit:** `32c07fc` (unchanged; PR is not merged)
 **Pull request:** [#18](https://github.com/GokulJayandan/Evaluation_portal/pull/18)
 **Stacked audit PR:** [#19](https://github.com/GokulJayandan/Evaluation_portal/pull/19) (draft; targets `fix/backend-image-scan`)
-**Latest successful push CI:** [run 46184602757](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46184602757) (all four jobs passed on report-only revision `b982fd0`)
-**Draft PR validation:** [run 46184608143](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46184608143) (all four jobs and SBOM upload passed)
+**Latest successful push CI:** [run 46185218449](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46185218449) (all four jobs passed on `d423ce1`)
+**Draft PR validation:** [run 46185222099](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46185222099) (all four jobs and SBOM upload passed)
 
 ## Release gate summary
 
@@ -18,10 +18,10 @@
 | --- | --- | --- |
 | Branch protection | **PASS** | GitHub API verification: `main` requires PRs, one approving review, current checks (`backend`, `frontend`, `security`, `containers`), stale-review dismissal, admin enforcement, and linear history. Force pushes and deletion are disabled. |
 | Branch review | **BLOCKED** | PR #18 is open at `5fc7b3e` and still requires an independent approval. PR #19 is a draft stacked on it for this audit. Neither was merged; `main` remains `32c07fc`. |
-| Hosted backend tests | **PASS** | Run 46184602757: 15 tests passed, including PostgreSQL migration/transaction/authorization/query-count coverage and Redis connectivity, using hosted Linux service containers. |
-| Hosted frontend verification | **PASS** | Run 46184602757: 3 frontend tests passed; typecheck includes Playwright specs; lint, production build, and `npm audit` passed. The local Windows Vitest runner remains blocked by esbuild access denial; hosted Linux passed. |
-| Security scans | **PASS** | Run 46184602757: full-history Gitleaks, `pip-audit`, Semgrep, and Trivy filesystem scan passed. Local Gitleaks history/worktree scans also passed. |
-| Container scans and SBOM | **PASS** | Run 46184602757 built and scanned backend, frontend, PostgreSQL, and Redis images at configured HIGH/CRITICAL gates. The SBOM artifact uploaded successfully. |
+| Hosted backend tests | **PASS** | Run 46185218449: 15 tests passed, including PostgreSQL migration/transaction/authorization/query-count coverage and Redis connectivity, using hosted Linux service containers. |
+| Hosted frontend verification | **PASS** | Run 46185218449: 3 frontend tests passed; typecheck includes Playwright specs; lint, production build, and `npm audit` passed. The local Windows Vitest runner remains blocked by esbuild access denial; hosted Linux passed. |
+| Security scans | **PASS** | Run 46185218449: full-history Gitleaks, `pip-audit`, Semgrep, and Trivy filesystem scan passed. Local Gitleaks history/worktree scans also passed. |
+| Container scans and SBOM | **PASS** | Run 46185218449 built and scanned backend, frontend, PostgreSQL, and Redis images at configured HIGH/CRITICAL gates. The SBOM artifact uploaded successfully. |
 | Staging configuration | **PASS — prepared** | [Staging runbook](STAGING_DEPLOYMENT.md), synthetic seeder, E2E suite, k6 profiles, passive ZAP workflow, and audit/checklist documents are committed on the audit branch. |
 | Staging deployment | **BLOCKED** | No Vercel/Render account connection, staging database/cache, approved staging hostname, or deployment authorization is available. No URL or DNS target has been invented. No production/`4c.in` deployment occurred. |
 | Playwright browser acceptance | **NOT RUN / BLOCKED** | Test discovery and E2E TypeScript checks passed. Browser workflows need the actual staging URL and synthetic admin credentials; no application services are running locally. |
@@ -31,7 +31,7 @@
 
 ## CI and change evidence
 
-Audit commit `72a92f8` passed all four jobs in push run `46183001951`; the later report-only revision `b982fd0` also passed all four jobs in push run `46184602757` and draft PR run `46184608143`, with SBOMs uploaded. The first run, `46182740050`, exposed that Vitest discovered the Playwright spec; the follow-up commit excludes `e2e/**`, and subsequent hosted frontend jobs passed. The audit branch remains separate. PR #19 is a draft stacked on PR #18, which still awaits independent review; `main` remains `32c07fc`.
+Audit commit `72a92f8` passed all four jobs in push run `46183001951`; report-state commit `d423ce1` also passed all four jobs in push run `46185218449` and draft PR run `46185222099`, with SBOMs uploaded. The first run, `46182740050`, exposed that Vitest discovered the Playwright spec; the follow-up commit excludes `e2e/**`, and subsequent hosted frontend jobs passed. The audit branch remains separate. PR #19 is a draft stacked on PR #18, which still awaits independent review; `main` remains `32c07fc`.
 
 The branch work does not change repository visibility or overwrite existing history. GitHub branch protection makes an approving review mandatory before merge; do not bypass that gate. The successful checks apply to audit head `72a92f8`. Recheck PR status and the merge commit after an independent review is recorded.
 
