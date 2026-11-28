@@ -13,7 +13,20 @@ export async function json<T>(path: string, init: RequestInit = {}): Promise<T> 
   const res = await fetch(`${API}${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail ?? data.title ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    const validation = Array.isArray(data.errors)
+      ? data.errors
+          .map((item: { field?: unknown; message?: unknown }) => {
+            const field = typeof item.field === "string" ? item.field : "request";
+            const message = typeof item.message === "string" ? item.message : "Invalid value";
+            return `${field}: ${message}`;
+          })
+          .join("; ")
+      : "";
+    const detail = validation || data.detail || data.title || `Request failed (${res.status})`;
+    const requestId = typeof data.request_id === "string" ? ` (request ${data.request_id})` : "";
+    throw new Error(`${detail}${requestId}`);
+  }
   return data as T;
 }
 
