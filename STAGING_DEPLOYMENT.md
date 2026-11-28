@@ -4,45 +4,45 @@ Status: **prepared; deployment is blocked until the owner connects hosting accou
 
 ## Intended topology
 
-- **Frontend:** Vercel project rooted at `frontend/`, using the Next.js framework and the repository's standalone output. Use a dedicated staging project or a Preview deployment on a non-production branch. Do not connect staging to the live domain.
-- **API:** Render Docker web service from the repository root using `backend/Dockerfile`. Configure `PORT=8000` to match the current container command. Configure the HTTP health check as `/health/ready`; use `/health/live` for liveness checks where supported.
+- **Frontend:** Vercel project rooted at `frontend/`, using the Next.js framework's native Vercel build output. Use a dedicated staging project or a Preview deployment on a non-production branch. Do not connect staging to the live domain.
+- **API:** Render Docker web service from the repository root using `backend/Dockerfile`. The container listens on Render's assigned `PORT` (and defaults to 8000 for local Docker). Configure the HTTP health check as `/health/ready`; use `/health/live` for liveness checks where supported.
 - **Database:** A separate managed PostgreSQL staging database, in the same region/private network as the API where available. Create separate schema/migration-owner and restricted runtime roles. Do not give the API the database owner/master URL.
 - **Cache:** A separate managed Redis-compatible staging service, same region/private network, with external access disabled where possible. `APP_REDIS_URL` is currently accepted by settings but the application does not currently use Redis for sessions or throttling; treat Redis health/integration as an infrastructure check until a real application call site is implemented.
-- **Network:** HTTPS at the platform ingress. Allow API CORS only from the exact Vercel staging origin. Keep the database and cache private.
+- **Network:** HTTPS at the platform ingress. Browser API traffic uses a same-origin Vercel rewrite (`/api/*` to the Render API), so session cookies remain first-party and `SameSite=Lax` works. The API still checks the browser `Origin` on state-changing requests; configure the exact Vercel staging origin in its allowlist. Keep the database and cache private.
 
 No staging URL is recorded because no provider has supplied one. Obtain the actual service URLs from the connected provider; do not substitute guessed hostnames.
 
 ## Configuration inventory
 
-Set these in the provider secret/configuration UI, not in Git. Generate unique staging-only secrets. `NEXT_PUBLIC_API_URL` is embedded into the frontend build, so set it before building/deploying the staging frontend.
+Set these in the provider secret/configuration UI, not in Git. Generate unique staging-only secrets. `API_PROXY_URL` is read by Next.js while building the Vercel deployment; it is server-side configuration and must be available in the Vercel Preview build environment. Do not set a browser-visible `NEXT_PUBLIC_API_URL` on Vercel.
 
 | Variable | Service | Staging value/requirement |
 | --- | --- | --- |
 | `APP_ENVIRONMENT` | Render API | `production` to enable production validation and secure defaults, even though the data is staging data. |
-| `PORT` | Render API | `8000`, matching the image's Uvicorn command. |
-| `APP_DATABASE_URL` | Render API | TLS-enabled URL for the restricted runtime PostgreSQL role. |
-| `MIGRATION_DATABASE_URL` | Render pre-deploy/release job | TLS-enabled URL for the separate migration role. Never reuse the runtime URL. |
+| `PORT` | Render API | Use Render's assigned value. The Docker image reads it at startup; local default is `8000`. |
+| `APP_DATABASE_URL` | Render API | TLS-enabled PostgreSQL URL for the restricted runtime role, using SQLAlchemy's `postgresql+asyncpg://` scheme. |
+| `MIGRATION_DATABASE_URL` | Render pre-deploy/release job | TLS-enabled PostgreSQL URL for the separate migration role, also using `postgresql+asyncpg://`. Never reuse the runtime URL. |
 | `APP_REDIS_URL` | Render API | Private/internal URL for this staging Redis-compatible instance. |
 | `APP_SESSION_SECRET` | Render API | Unique, randomly generated, at least 32 bytes. |
 | `APP_MFA_ENCRYPTION_SECRET` | Render API | Different unique random secret, at least 32 bytes. |
 | `APP_COOKIE_SECURE` | Render API | `true`. |
-| `APP_COOKIE_SAMESITE` | Render API | `lax` for same-site staging frontend/API; cross-site hosting may require `none`, which requires `Secure` and may still be affected by browser third-party cookie restrictions. Verify in real browsers before choosing. |
+| `APP_COOKIE_SAMESITE` | Render API | `lax`; browser requests are same-origin through the Vercel rewrite. |
 | `APP_COOKIE_DOMAIN` | Render API | Leave unset for host-only cookies unless the owner provides an approved staging domain and browser tests confirm a parent-domain cookie is needed. |
-| `APP_CORS_ORIGINS` | Render API | Exact Vercel staging origin(s), no wildcard. |
+| `APP_CORS_ORIGINS` | Render API | Exact Vercel staging origin used by the browser, e.g. `https://<actual-preview-host>`; no wildcard. Set it to the actual stable staging/Preview hostname and update it if that hostname changes. |
 | `APP_REQUIRE_ADMIN_MFA` | Render API | `true`; provision an admin authenticator before testing admin login. |
-| `NEXT_PUBLIC_API_URL` | Vercel staging build | Actual HTTPS Render API URL supplied by Render. |
+| `API_PROXY_URL` | Vercel staging build | Actual HTTPS Render API origin supplied by Render (origin only, no path/query/credentials). This value is server-side and routes browser `/api/*` requests through Vercel. |
 
 Review the current settings model before provisioning to ensure no newly introduced required configuration is omitted. Optional session lifetimes, temporary credential duration, login rate limit, and upload limit can use code defaults initially and should be explicitly reviewed for staging.
 
 ## Provision and release sequence
 
 1. Connect Vercel and Render accounts, select the repository, and create resources explicitly named as staging. Pick one region for API, PostgreSQL, and cache.
-2. Create PostgreSQL role separation: migration role owns/updates the schema; runtime role gets only the application privileges. Keep both URLs in provider secrets. Verify TLS and network access from the API and migration job.
-3. Set the Render API environment variables above, including `PORT=8000`. Add `/health/ready` as the HTTP health check. Confirm it fails when the database is unavailable and passes after the database is reachable.
-4. Run `alembic upgrade head` using `MIGRATION_DATABASE_URL` in a one-off release/pre-deploy command only if the selected Render plan supports that feature. Otherwise use an authorized one-off job with the same image and migration role. Do not run migrations with the web runtime account.
+2. Create PostgreSQL role separation: migration role owns/updates the schema; runtime role gets only the application privileges. Keep both URLs in provider secrets. Use the `postgresql+asyncpg://` SQLAlchemy scheme for both URLs (adapt the provider's URL scheme without exposing credentials). Verify TLS and network access from the API and migration job.
+3. Set the Render API environment variables above. Leave `PORT` to Render's assigned value. Add `/health/ready` as the HTTP health check. Confirm it fails when the database is unavailable and passes after the database is reachable.
+4. Run migrations in Render's pre-deploy command as `sh -c 'APP_DATABASE_URL="$MIGRATION_DATABASE_URL" alembic upgrade head'` if the selected plan supports it. Alembic reads `APP_DATABASE_URL`; this command maps the separate migration credential to that setting only for the migration process. Otherwise use an authorized one-off job with the same image and migration role. Do not run migrations with the web runtime account.
 5. Deploy API and verify the provider-reported HTTPS URL, `/health/live`, and `/health/ready`.
-6. Create the staging Vercel project rooted at `frontend/`. Set `NEXT_PUBLIC_API_URL` to the actual API URL and deploy a non-production branch/Preview. Do not map `4c.in` or promote to production.
-7. Set exact CORS origin(s) on the API and validate credentialed requests, cookies (`Secure`, `HttpOnly`, `SameSite`), login, refresh/session expiry, and logout in browser devtools. Keep host-only cookies unless tests justify a shared staging parent domain.
+6. Create the staging Vercel project rooted at `frontend/`. Add `API_PROXY_URL` to the Preview environment and deploy a non-production branch/Preview. Do not map `4c.in` or promote to production.
+7. Set the exact Vercel browser origin in `APP_CORS_ORIGINS`; validate credentialed same-origin requests, host-only cookies (`Secure`, `HttpOnly`, `SameSite=Lax`), login, session expiry, and logout in browser devtools. Keep `APP_COOKIE_DOMAIN` unset.
 8. Provision synthetic administrator, evaluator, event, team, and score fixtures. Never copy production users or data.
 9. Run Playwright acceptance and security tests using the actual deployed URL and synthetic accounts. Record the exact commit, URL, date, test report, and screenshots/logs without recording credentials.
 10. Set monitoring and alerts before any load testing. Start with 50 virtual users and progress only after reviewing latency, errors, CPU/memory, DB connections, Redis, and transaction outcomes. Stop immediately on instability. Never load-test production.
