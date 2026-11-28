@@ -1,6 +1,6 @@
 fastapi==0.165.0
 uvicorn[standard]==0.34.2
-SQLAlchemy[asyncio]==2.0.40
+SQLAlchemy[asyncio]==2.1.9
 starlette==1.10.0
 asyncpg==0.30.0
 alembic==1.15.2
