@@ -51,7 +51,7 @@ Use **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**, or **NEEDS REVIEW** for every 
 ## G. Final approval
 
 - [ ] **BLOCKED** Independent code review approved; PR #18 currently requires an eligible reviewer.
-- [x] **PASS (audit branch `72a92f8`)** All required hosted CI jobs passed in [run 46183001951](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46183001951).
+- [x] **PASS (audit branch report revision `b982fd0`)** All required hosted CI jobs passed in [run 46184602757](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46184602757).
 - [ ] **BLOCKED** Staging E2E tests pass against the actual deployed URL.
 - [ ] **BLOCKED** Staging performance tests pass with accepted capacity evidence.
 - [ ] **BLOCKED** Security review approved.
