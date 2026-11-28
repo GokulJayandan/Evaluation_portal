@@ -1,0 +1,23 @@
+# Local dependency and runtime downloads; generated data may contain test records.
+.tools/
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/tsconfig.tsbuildinfo
+frontend/.eslint-report.json
+backend/.venv/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/.ruff_cache/
+.ruff_cache/
+.pytest_cache/
+*.py[cod]
+*.log
+coverage/
+*.coverage
+dist/
+build/
