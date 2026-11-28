@@ -3,7 +3,8 @@
 **Overall status: BLOCKED for staging acceptance and production release.** The CI remediation is verified on the current pull request branch. Staging resources are not connected, the pull request requires an independent review, and no staging browser or load-test evidence exists. This report does not claim production readiness.
 
 **Repository:** [GokulJayandan/Evaluation_portal](https://github.com/GokulJayandan/Evaluation_portal) (public; visibility unchanged)
-**Current reviewed branch commit:** `27f3b92` (`fix/backend-image-scan`)
+**Latest CI-verified application commit:** `27f3b92`  
+**Staging documentation first committed:** `aada682` (`fix/backend-image-scan`; documentation follow-up records that its checks are pending)
 **Current `main` commit:** `32c07fc` (unchanged; PR is not merged)
 **Pull request:** [#18](https://github.com/GokulJayandan/Evaluation_portal/pull/18)
 **Latest verified successful CI:** [run 46162691495](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46162691495)
@@ -14,7 +15,7 @@
 | Area | Status | Evidence / remaining work |
 | --- | --- | --- |
 | Branch protection | **PASS** | Verified through GitHub API. `main` requires a PR, one approving review, dismissal of stale approvals, approval after latest push, up-to-date branch, all four CI checks, conversation resolution, and linear history. Admins are included; force pushes and deletion are disabled. |
-| Branch review | **BLOCKED** | PR #18 is open from `fix/backend-image-scan`. Current branch is clean at `27f3b92`; the reported successful checks are all four required jobs. Merge is blocked pending an independent approving review. No merge or history rewrite was performed. |
+| Branch review | **BLOCKED** | PR #18 is open from `fix/backend-image-scan`. The application/security changes at `27f3b92` passed all four required jobs. The newer `aada682` commit changes only staging/report documentation; its hosted checks must complete before merge. Merge is blocked pending an independent approving review. No merge or history rewrite was performed. |
 | Hosted backend tests | **PASS** | Run 46162691495: 9 backend tests passed, including PostgreSQL-backed migration/flow checks and Redis connectivity integration checks. Hosted Linux avoids the local Windows esbuild access-denied issue. |
 | Hosted frontend verification | **PASS** | Run 46162691495: frontend tests, typecheck, lint, production build, and `npm audit` passed. |
 | Security scans | **PASS** | Run 46162691495: Gitleaks full-history scan, `pip-audit`, Semgrep, and Trivy filesystem scan passed. No credential values are reproduced here. |
@@ -28,9 +29,9 @@
 
 ## CI and change evidence
 
-The current branch contains the container image remediation and integration-test changes. The successful hosted run and PR-triggered checks were reported as passing for `backend`, `frontend`, `security`, and `containers`. The exact latest run links are above. The pull request is not merged, so the `main` commit remains `32c07fc`.
+The current branch contains the container image remediation and integration-test changes, followed by commit `aada682` with staging documentation only. The successful hosted run and PR-triggered checks on the application/security changes were reported as passing for `backend`, `frontend`, `security`, and `containers`. Those runs predate `aada682`; the documentation commit's CI must complete before merge. The pull request is not merged, so the `main` commit remains `32c07fc`.
 
-The latest branch work does not change repository visibility or overwrite history. GitHub branch protection makes an approving review mandatory before merge; do not bypass that gate. The successful checks apply to commit `27f3b92` as reported. Recheck PR status and the merge commit after the independent review and merge.
+The branch work does not change repository visibility or overwrite existing history. GitHub branch protection makes an approving review mandatory before merge; do not bypass that gate. The successful checks apply to commit `27f3b92` as reported. Recheck PR status and the merge commit after `aada682` checks pass and an independent review is recorded.
 
 ## Staging architecture and cost planning
 
