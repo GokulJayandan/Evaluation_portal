@@ -203,8 +203,10 @@ jobs:
               if name in wanted:
                   print(f"PYTHON_DIST name={name} version={dist.version} path={dist._path}")
           '
-          docker run --rm --entrypoint sh "evalu8-backend:${GITHUB_SHA}" -c \
-            'dpkg-query -W -f="DPKG name=${binary:Package} version=${Version}\n" "python3-msgpack" "python3-setuptools" "python3-urllib3" 2>/dev/null || true'
+          docker run --rm --entrypoint sh "evalu8-backend:${GITHUB_SHA}" -c '
+          dpkg-query -W python3-msgpack python3-setuptools python3-urllib3 2>/dev/null || true
+          find /usr/local/lib/python3.13/site-packages /usr/lib/python3/dist-packages -maxdepth 5 -type d \( -iname "msgpack*" -o -iname "setuptools*" -o -iname "urllib3*" \) -print 2>/dev/null || true
+          '
       - name: Scan frontend image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
