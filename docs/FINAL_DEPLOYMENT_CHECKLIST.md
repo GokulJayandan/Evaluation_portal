@@ -18,8 +18,8 @@ Use **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**, or **NEEDS REVIEW** for every 
 
 ## C. Security
 
-- [ ] **PASS (local audit branch)** No findings in local Gitleaks full-history and worktree scans; hosted CI must verify the pushed commit.
-- [ ] **NEEDS REVIEW** `npm audit` passed locally with zero advisories. pip-audit, Semgrep, Trivy filesystem/container scans, and SBOM generation must be verified by hosted CI on this branch.
+- [x] **PASS (audit branch `72a92f8`)** No findings in hosted full-history Gitleaks; local history and worktree scans also passed.
+- [x] **PASS (audit branch `72a92f8`)** Hosted npm audit, pip-audit, Semgrep, Trivy filesystem/container scans, and SBOM generation passed in run 46183001951; npm audit also passed locally.
 - [ ] **NOT RUN** No unresolved critical findings; high findings resolved or formally accepted by owner.
 - [ ] **NEEDS REVIEW** Authorization tests, session behavior, secure cookies, CORS, CSRF, CSP/security headers and TLS verified on staging.
 - [ ] **NOT RUN** Passive ZAP baseline run on approved staging URL and report reviewed.
@@ -51,7 +51,7 @@ Use **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**, or **NEEDS REVIEW** for every 
 ## G. Final approval
 
 - [ ] **BLOCKED** Independent code review approved; PR #18 currently requires an eligible reviewer.
-- [ ] **BLOCKED** Required CI checks have not yet run on the audit feature branch.
+- [x] **PASS (audit branch `72a92f8`)** All required hosted CI jobs passed in [run 46183001951](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46183001951).
 - [ ] **BLOCKED** Staging E2E tests pass against the actual deployed URL.
 - [ ] **BLOCKED** Staging performance tests pass with accepted capacity evidence.
 - [ ] **BLOCKED** Security review approved.
@@ -59,5 +59,5 @@ Use **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**, or **NEEDS REVIEW** for every 
 
 ## Current disposition
 
-**Staging:** BLOCKED until the review, provider access, isolated database/services, and actual staging URL are available.
+**Staging:** BLOCKED until PR #18 receives independent review/merge, provider access and isolated services are available, and the actual staging URL is configured.
 **Production:** NOT APPROVED. A passing CI pipeline alone is insufficient.

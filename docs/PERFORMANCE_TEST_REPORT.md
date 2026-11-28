@@ -6,7 +6,7 @@
 
 | Field | Value |
 | --- | --- |
-| Application commit | Audit branch `audit/predeploy-perf-security`; exact commit recorded after implementation and hosted verification. |
+| Application commit | `72a92f8` (`audit/predeploy-perf-security`); hosted backend and container verification passed in run 46183001951. |
 | Test date | 2026-11-29 audit preparation; no live load run performed. |
 | Target | None. No approved staging URL is configured. |
 | Infrastructure size | NOT RUN / unavailable. No provider services connected. |
