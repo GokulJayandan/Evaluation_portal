@@ -36,21 +36,22 @@ Recorded in `TESTING_REPORT.md` on 2026-11-27: eight PostgreSQL integration test
 
 On 2026-11-28, frontend TypeScript and ESLint checks passed after the login/account changes, and backend Ruff passed. The API readiness endpoint returned `ready`; name-based administrator login returned role `ADMIN`; the evaluator request schema accepted a name/password payload without email.
 
-The latest frontend unit-test invocation could not load Vitest's config because Windows denied access to a directory above the workspace. A fresh npm audit could not reach the npm advisory endpoint. pip-audit failed while trying to prepare its temporary environment. Trivy could not download its vulnerability database because network access was denied. These current attempts do not establish fresh clean scan results. A 2026-11-28 cached-database Trivy run reported zero findings, but its database was about six hours past refresh time and is not fresh-scan evidence.
+Local frontend Vitest and fresh local dependency scans were blocked by Windows access controls and registry access. Those local limitations were resolved for release verification by the hosted Linux CI run recorded below.
 
 The follow-up Excel export test checks that a team name beginning with `=` is written as literal text and that evaluator-score rows are present. Backend Ruff and all 8 PostgreSQL tests passed on 2026-11-28 after making integration fixture names unique per run. Frontend typecheck, ESLint, and production build passed; Vitest remains blocked by Windows access to the parent directory.
 
 ## GitHub and repository state
 
-- The workspace started without Git history. A local `main` commit now exists in an isolated Git metadata directory because the sandbox disallows writes to the conventional `.git` directory. The first commit is `3eaef75` (`Initial commit: production-grade hackathon evaluation platform`); the Excel export hardening and integration test fixture fix are pending as a follow-up commit.
-- The linked repository is `https://github.com/GokulJayandan/Evaluation_portal`. GitHub reports it as public, empty, on `main`, and writable by the connected account. The user explicitly instructed that it remain public and be used.
+- The workspace started without Git history. The local `main` history is kept in an isolated Git metadata directory because the sandbox disallows writes to the conventional `.git` directory. Local HEAD is `7b5b5ba`.
+- The linked repository is `https://github.com/GokulJayandan/Evaluation_portal`, public on `main`. Its source is published at `8d9dc6be10bd13b90c4c2009b9dcddc4ff360c0d`; all 71 remote file blob hashes were verified against the local Git tree before the forward repair commit.
+- The local and GitHub commit histories are not yet connected: the GitHub App created a README bootstrap commit before importing the project, and direct Git fetch was blocked by network policy. The remote source tree matches local tracked content. Clone the GitHub branch for future pushes, or reconcile histories when local Git network access is available.
 - The attached plan named a different target repository (`hackathon-evaluation-platform`); it does not currently exist under the account. The latest user instruction selects the linked repository instead.
 - GitHub CLI is installed locally, but its cached token is invalid. The connected GitHub app reports repository admin/push permission.
 
 ## Current release gaps
 
-- The public GitHub repository is still empty. Local history and staging are prepared, but the final staged file/secret review and GitHub publication are outstanding.
-- No hosted GitHub Actions run, branch rule verification, or repository security setting verification has been performed.
+- Hosted GitHub Actions CI and the security job passed on commit `8d9dc6be10bd13b90c4c2009b9dcddc4ff360c0d`. Branch protection could not be verified: the connected GitHub integration returned HTTP 403 for the branch protection endpoint. Sixteen Dependabot update PRs are open and have not been merged.
+- No production GitHub secrets have been configured; branch protection and remaining repository-level security settings need verification from an account with settings access.
 - Docker/Compose verification is blocked by the missing Docker runtime.
 - Staging, browser end-to-end testing, ZAP, hosted scans, and measured 50/100/500-user load profiles remain outstanding.
 - Vercel/Render or equivalent hosting, production secrets, DNS/TLS for `4c.in`, backup ownership, recovery targets, monitoring, and production acceptance decisions remain unconfigured.

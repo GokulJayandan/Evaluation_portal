@@ -33,11 +33,22 @@ The PostgreSQL integration tests cover authentication and role boundaries, event
 
 - Backend Ruff passed for the application, tests, migrations, and load tests.
 - PostgreSQL integration suite passed: 8 passed in 5.39 seconds against the isolated `hackathon_verify_exports` database after fresh migrations. The flow now also validates exported workbook rows and formula-injection escaping.
-- Frontend TypeScript typecheck, ESLint, and optimized production build passed. The two Vitest component tests remain blocked because esbuild cannot read the parent directory above the workspace under Windows access controls.
+- Frontend TypeScript typecheck, ESLint, and optimized production build passed. The local Vitest invocation was blocked because esbuild could not read the parent directory above the workspace; the hosted Linux CI run later passed the frontend test step.
 - CI and Dependabot YAML parsed successfully. Third-party actions in CI are pinned to reviewed immutable commit SHAs, including the Python setup action in the security job.
 - The local PostgreSQL bootstrap now requires database role passwords from environment variables; Compose requires them from `.env`, and `.env.example` contains replacement prompts rather than usable credentials. Shell syntax and Compose YAML parsing passed.
-- Gitleaks staged-source scan and staged-content review are pending. Trivy's cached-database scan reported zero findings, but the cache was stale; fresh database download, npm audit, and pip-audit are blocked by network access.
-- GitHub target `GokulJayandan/Evaluation_portal` remains public and empty until publication. Docker verification remains blocked because no Docker runtime is installed.
+- At that point, Gitleaks, fresh Trivy, npm audit, and pip-audit results were pending or blocked locally. The hosted CI run below now supplies fresh Gitleaks, npm audit, pip-audit, Semgrep, and Trivy results.
+- GitHub target `GokulJayandan/Evaluation_portal` was public and empty at that point; it is now published. Docker verification remains blocked because no Docker runtime is installed.
+
+## Hosted publication and verification (2026-11-28)
+
+- Published to the user-selected public repository [`GokulJayandan/Evaluation_portal`](https://github.com/GokulJayandan/Evaluation_portal). GitHub `main` is at commit `8d9dc6be10bd13b90c4c2009b9dcddc4ff360c0d` (`Fix uploaded source integrity and CI configuration`). The repair was a forward commit; no force update was used.
+- The GitHub tree contains 71 files. Every file blob SHA was checked against the local Git tree before the repair commit, including the two CRLF-sensitive TypeScript configuration files.
+- Hosted CI run [46155372096](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46155372096) passed all three jobs: backend (fresh PostgreSQL migrations, Ruff, 8 pytest tests), frontend (`npm ci`, `npm audit`, typecheck, Vitest, ESLint, production build), and security (Gitleaks, pip-audit, Semgrep, Trivy filesystem scan).
+- The CI failure on the first upload exposed file truncation during transfer and seven Semgrep findings requiring Dependabot cooldowns. The repository tree was corrected and all seven update entries now specify a 7-day cooldown. The corrected run is green.
+- The local database bootstrap now requires DB role passwords from environment variables; Compose requires them from `.env`, and `.env.example` contains replacement prompts rather than usable credentials. Shell syntax and Compose YAML parsing passed.
+- Sixteen Dependabot update PRs are open. They were generated automatically, remain unmerged, and have not been individually regression-tested.
+- The sandbox blocks direct Git transport to GitHub, so local history is not yet connected to the GitHub bootstrap/import history. The connected GitHub API confirmed the published branch and content.
+- Docker remains unavailable locally. No external staging, browser acceptance, ZAP, load profiles, managed backup restore, DNS/TLS, or production monitoring were verified.
 
 ## Not run / not evidenced
 
