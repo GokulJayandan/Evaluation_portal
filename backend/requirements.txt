@@ -12,7 +12,7 @@ cryptography==50.0.2
 redis==5.2.1
 msgpack==1.2.3
 urllib3==2.8.0
-setuptools==78.1.1
+setuptools==83.0.0
 openpyxl==3.1.5
 python-multipart==0.0.34
 httpx==0.28.1
