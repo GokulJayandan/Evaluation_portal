@@ -38,6 +38,9 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
       - run: python -m alembic upgrade head
+      # Simulate an existing database at 0003, then verify the forward migration.
+      - run: python -m alembic downgrade 0003_lock_order
+      - run: python -m alembic upgrade head
       - run: python -m ruff check app tests alembic ../loadtests
       - run: python -m pytest -q
 
