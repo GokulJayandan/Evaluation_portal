@@ -194,6 +194,7 @@ async def login(payload: LoginIn, request: Request, response: Response, db: Asyn
     if user.credential_expires_at and user.credential_expires_at <= datetime.now(UTC):
         user.must_change_password = True
     mfa = await db.get(AdminMFA, user.id) if user.role == Role.ADMIN else None
+    mfa_verified = False
     if user.role == Role.ADMIN and cfg.require_admin_mfa and (not mfa or not mfa.enabled_at):
         if mfa is None:
             setup_secret = new_totp_secret()
@@ -212,8 +213,9 @@ async def login(payload: LoginIn, request: Request, response: Response, db: Asyn
             raise HTTPException(401, "Invalid authenticator code")
         mfa.enabled_at = datetime.now(UTC)
         mfa.last_used_step = step
+        mfa_verified = True
         audit(db, user, "MFA_ENABLED", "user", str(user.id), request_id=request.headers.get("X-Request-ID"))
-    if mfa and mfa.enabled_at:
+    if mfa and mfa.enabled_at and not mfa_verified:
         if not payload.otp:
             await db.rollback()
             raise HTTPException(401, "Authenticator code required")

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import pytest_asyncio
 import pyotp
 from openpyxl import load_workbook
 from decimal import Decimal
@@ -15,11 +16,17 @@ from sqlalchemy.exc import DBAPIError
 if os.getenv("RUN_DB_INTEGRATION") != "1":
     pytest.skip("Set RUN_DB_INTEGRATION=1 with an isolated PostgreSQL database", allow_module_level=True)
 
-from app.db import SessionLocal
+from app.db import SessionLocal, engine
 from app import main as main_module
 from app.main import app
 from app.models import AdminMFA, EvaluationScore, Role, User
 from app.security import hash_password
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def dispose_db_engine_between_event_loops():
+    yield
+    await engine.dispose()
 
 
 @pytest.mark.asyncio
