@@ -14,7 +14,7 @@ No staging URL is recorded because no provider has supplied one. Obtain the actu
 
 ## Configuration inventory
 
-Set these in the provider secret/configuration UI, not in Git. Generate unique staging-only secrets. `API_PROXY_URL` is read by Next.js while building the Vercel deployment; it is server-side configuration and must be available in the Vercel Preview build environment. Do not set a browser-visible `NEXT_PUBLIC_API_URL` on Vercel.
+The safe placeholder template [`render.env.example`](render.env.example) can be imported in Render with **Add from .env**. It contains no real secrets and its deliberate marker values must all be replaced in the Render UI before deployment. Do not commit real credentials to this template or Git. `API_PROXY_URL` is read by Next.js while building the Vercel deployment; it is server-side configuration and must be available in the Vercel Preview build environment. Do not set a browser-visible `NEXT_PUBLIC_API_URL` on Vercel.
 
 | Variable | Service | Staging value/requirement |
 | --- | --- | --- |
