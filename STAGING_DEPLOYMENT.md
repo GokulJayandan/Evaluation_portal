@@ -19,6 +19,12 @@ Set staging-only values in provider secret settings. Required API settings inclu
 
 Set the frontend's `NEXT_PUBLIC_API_URL` to the staging API origin at build time. Keep staging database, signing, MFA, and Redis secrets separate from production.
 
+## First administrator bootstrap without Render Shell
+
+For an empty staging database, set `APP_BOOTSTRAP_ADMIN_EMAIL`, `APP_BOOTSTRAP_ADMIN_NAME`, and `APP_BOOTSTRAP_ADMIN_PASSWORD` in the Render service environment. Use a unique password of at least 16 characters with uppercase and lowercase letters, a digit, and a symbol. The API creates the first admin during startup only when no admin exists; it never changes an existing admin and never logs the password. After `bootstrap_admin_created` appears in Render logs, remove all three variables and redeploy. If an admin already exists, the bootstrap logs `bootstrap_admin_skipped`; remove the variables without changing the existing account.
+
+With `APP_REQUIRE_ADMIN_MFA=true`, the first successful password check creates an encrypted, pending authenticator secret and returns it once over HTTPS without creating a session. Add that key to an authenticator app, submit its current code with the same admin name and password, and the API enables MFA and creates the session. Do not disable production MFA to complete onboarding. The setup key is sensitive; do not copy it into logs, tickets, or chat.
+
 ## Acceptance
 
-After provider access is available, verify HTTPS, health and readiness, secure cookies, CORS, CSRF, admin login/MFA, evaluator login, event membership, scoring and edits, event locking, leaderboard, audit history, export, persistence after restart, and browser behavior. Record the deployed commit, migration revision, test evidence, and rollback image before calling staging verified.
+After provider access is available, verify HTTPS, health and readiness, secure cookies, CORS, CSRF, admin bootstrap/login/MFA, evaluator login, event membership, scoring and edits, event locking, leaderboard, audit history, export, persistence after restart, and browser behavior. Record the deployed commit, migration revision, test evidence, and rollback image before calling staging verified.

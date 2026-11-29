@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import get_settings
+from .bootstrap import bootstrap_first_admin
 from .db import engine, get_db
 from .dependencies import admin_user, authenticated, current_session, event_member, evaluator_user, require_csrf
 from .models import (
@@ -43,6 +44,7 @@ logger = structlog.get_logger("hackathon.api")
 
 @asynccontextmanager
 async def lifespan(_app):
+    await bootstrap_first_admin()
     yield
     await engine.dispose()
 
@@ -193,8 +195,24 @@ async def login(payload: LoginIn, request: Request, response: Response, db: Asyn
         user.must_change_password = True
     mfa = await db.get(AdminMFA, user.id) if user.role == Role.ADMIN else None
     if user.role == Role.ADMIN and cfg.require_admin_mfa and (not mfa or not mfa.enabled_at):
-        await db.rollback()
-        raise HTTPException(403, "Administrator MFA must be enrolled before login")
+        if mfa is None:
+            setup_secret = new_totp_secret()
+            mfa = AdminMFA(user_id=user.id, secret_ciphertext=encrypt_mfa_secret(setup_secret))
+            db.add(mfa)
+            await db.flush()
+        else:
+            setup_secret = decrypt_mfa_secret(mfa.secret_ciphertext)
+        if not payload.otp:
+            await db.commit()
+            return {"mfa_setup_required": True, "mfa_secret": setup_secret}
+        step = verify_totp(setup_secret, payload.otp, mfa.last_used_step)
+        if step is None:
+            audit(db, user, "MFA_SETUP_FAILED", "user", str(user.id), request_id=request.headers.get("X-Request-ID"))
+            await db.commit()
+            raise HTTPException(401, "Invalid authenticator code")
+        mfa.enabled_at = datetime.now(UTC)
+        mfa.last_used_step = step
+        audit(db, user, "MFA_ENABLED", "user", str(user.id), request_id=request.headers.get("X-Request-ID"))
     if mfa and mfa.enabled_at:
         if not payload.otp:
             await db.rollback()

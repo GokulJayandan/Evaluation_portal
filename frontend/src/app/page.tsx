@@ -24,12 +24,20 @@ export function Login({ onLogin }: { onLogin: (user: User, csrf: string) => void
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<LoginForm>({ resolver: zodResolver(loginSchema), defaultValues: blankLogin });
   const [portal, setPortal] = useState<"admin" | "evaluator" | null>(null);
   const [otpRequired, setOtpRequired] = useState(false);
+  const [mfaSetupSecret, setMfaSetupSecret] = useState("");
   const [error, setError] = useState("");
   const submit = async (values: LoginForm) => {
     setError("");
     try {
       const payload = { ...values, otp: values.otp?.trim() || undefined };
-      const result = await json<{user: User; csrf_token: string}>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
+      const result = await json<{user?: User; csrf_token?: string; mfa_setup_required?: boolean; mfa_secret?: string}>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) });
+      if (result.mfa_setup_required && result.mfa_secret) {
+        setMfaSetupSecret(result.mfa_secret);
+        setOtpRequired(true);
+        setError("");
+        return;
+      }
+      if (!result.user || !result.csrf_token) throw new Error("Sign-in response was incomplete. Please try again.");
       const expectedRole = portal === "admin" ? "ADMIN" : "EVALUATOR";
       if (result.user.role !== expectedRole) {
         setCsrf(result.csrf_token);
@@ -37,6 +45,7 @@ export function Login({ onLogin }: { onLogin: (user: User, csrf: string) => void
         setCsrf("");
         throw new Error(`This is not an ${portal === "admin" ? "administrator" : "evaluator"} account. Choose the ${portal === "admin" ? "evaluator" : "admin"} sign-in option.`);
       }
+      setMfaSetupSecret("");
       setCsrf(result.csrf_token); onLogin(result.user, result.csrf_token);
     } catch (e) {
       const message = (e as Error).message;
@@ -46,7 +55,7 @@ export function Login({ onLogin }: { onLogin: (user: User, csrf: string) => void
       } else setError(message);
     }
   };
-  const choosePortal = (next: "admin" | "evaluator") => { reset(blankLogin); setOtpRequired(false); setPortal(next); setError(""); };
+  const choosePortal = (next: "admin" | "evaluator") => { reset(blankLogin); setOtpRequired(false); setMfaSetupSecret(""); setPortal(next); setError(""); };
   return <main className="login-wrap"><section className="login-card">
     <div className="brand"><span className="brand-mark"><Sparkles size={18}/></span><span>evalu8</span></div>
     {!portal && <>
@@ -58,9 +67,10 @@ export function Login({ onLogin }: { onLogin: (user: User, csrf: string) => void
       <p className="subtle" style={{marginTop:20}}>Secure sign in for every judging workspace.</p>
     </>}
     {portal && <>
-    <button type="button" className="login-back" onClick={()=>{reset(blankLogin);setOtpRequired(false);setPortal(null);setError("");}}><ArrowLeft size={14}/> Choose a different workspace</button>
+    <button type="button" className="login-back" onClick={()=>{reset(blankLogin);setOtpRequired(false);setMfaSetupSecret("");setPortal(null);setError("");}}><ArrowLeft size={14}/> Choose a different workspace</button>
     <h1>{portal === "admin" ? "Administrator sign in" : "Evaluator sign in"}</h1><p className="subtle">{portal === "admin" ? "Manage your events and evaluation workspace." : "Sign in to review your assigned teams."}</p>
     {error && <div className="notice error" role="alert">{error}</div>}
+    {mfaSetupSecret && <div className="notice" role="status"><strong>Set up your authenticator before signing in.</strong><p>Add this one-time setup key to your authenticator app, then enter its current code below.</p><code>{mfaSetupSecret}</code></div>}
     <form onSubmit={handleSubmit(submit)}>
       <div className="field"><label htmlFor="identifier">{portal === "admin" ? "Administrator name" : "Name or evaluator ID"}</label><input id="identifier" className="input" autoComplete="username" placeholder={portal === "admin" ? "Your name" : "Your name or EV-1042"} {...register("identifier")}/>{errors.identifier && <small className="subtle">Enter your login ID.</small>}</div>
       <div className="field"><label htmlFor="password">Password</label><input id="password" className="input" type="password" autoComplete="current-password" {...register("password")}/></div>

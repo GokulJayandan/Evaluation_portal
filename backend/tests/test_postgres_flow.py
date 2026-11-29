@@ -6,18 +6,57 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import pyotp
 from openpyxl import load_workbook
 from decimal import Decimal
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
 
 if os.getenv("RUN_DB_INTEGRATION") != "1":
     pytest.skip("Set RUN_DB_INTEGRATION=1 with an isolated PostgreSQL database", allow_module_level=True)
 
 from app.db import SessionLocal
+from app import main as main_module
 from app.main import app
-from app.models import EvaluationScore, Role, User
+from app.models import AdminMFA, EvaluationScore, Role, User
 from app.security import hash_password
+
+
+@pytest.mark.asyncio
+async def test_initial_admin_can_enroll_mfa_before_first_session():
+    suffix = uuid4().hex[:10]
+    identifier = f"bootstrap-{suffix}@example.com"
+    password = "Bootstrap-Admin-Password-2026!"
+    async with SessionLocal() as db:
+        db.add(User(role=Role.ADMIN, email=identifier, display_name=f"Bootstrap Admin {suffix}", password_hash=hash_password(password)))
+        await db.commit()
+
+    previous = main_module.cfg.require_admin_mfa
+    main_module.cfg.require_admin_mfa = True
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            first = await client.post("/api/v1/auth/login", json={"identifier": identifier, "password": password})
+            assert first.status_code == 200, first.text
+            setup = first.json()
+            assert setup["mfa_setup_required"] is True
+            assert "user" not in setup and "csrf_token" not in setup
+            assert "set-cookie" not in first.headers
+
+            code = pyotp.TOTP(setup["mfa_secret"]).now()
+            completed = await client.post("/api/v1/auth/login", json={
+                "identifier": identifier, "password": password, "otp": code,
+            })
+            assert completed.status_code == 200, completed.text
+            assert completed.json()["user"]["role"] == "ADMIN"
+            assert "set-cookie" in completed.headers
+
+        async with SessionLocal() as db:
+            user_id = (await db.execute(select(User.id).where(User.email == identifier))).scalar_one()
+            mfa = await db.get(AdminMFA, user_id)
+            assert mfa is not None and mfa.enabled_at is not None
+    finally:
+        main_module.cfg.require_admin_mfa = previous
 
 
 async def sign_in(client, identifier, password):
