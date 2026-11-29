@@ -28,6 +28,25 @@ describe("administrator and evaluator portal controls", () => {
     expect(screen.queryByLabelText("Authenticator code")).not.toBeInTheDocument();
   });
 
+  it("enrolls an initial admin in MFA before completing sign-in", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ mfa_setup_required: true, mfa_secret: "JBSWY3DPEHPK3PXP" }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ user: { id: "admin-1", role: "ADMIN", display_name: "Gokul", must_change_password: false }, csrf_token: "csrf-admin" }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const onLogin = vi.fn();
+    render(<Login onLogin={onLogin}/>);
+    fireEvent.click(screen.getByRole("button", { name: /administrator/i }));
+    fireEvent.change(screen.getByLabelText("Administrator name"), { target: { value: "Gokul" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Strong-Admin-Password-2026!" } });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    expect(await screen.findByText("JBSWY3DPEHPK3PXP")).toBeInTheDocument();
+    expect(onLogin).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Authenticator code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(onLogin).toHaveBeenCalledWith(expect.objectContaining({ role: "ADMIN" }), "csrf-admin"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("renders criterion bounds and disables marks when the event is locked", () => {
     render(<EvaluationForm eventId="event-1" team={{ id: "team-1", team_code: "T1", name: "North Star", project_title: "Transit", project_description: "" }} criteria={[
       { id: "criterion-1", key: "impact", name: "Impact", description: "Usefulness", max_score: "10", decimal_places: 1, required: true },

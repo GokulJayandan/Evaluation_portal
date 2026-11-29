@@ -10,6 +10,10 @@ Use a managed PostgreSQL service with private networking and TLS, a managed Redi
 
 Before hosting, set independent secrets for the database migration role, restricted runtime role, session signing, and MFA seed encryption. Set `APP_ENVIRONMENT=production`, `APP_COOKIE_SECURE=true`, and `APP_REQUIRE_ADMIN_MFA=true`. Give the migration role schema ownership and use the restricted runtime role for API queries. Permit inbound database connections only from the API and migration runners. Keep `/docs` disabled in production as configured.
 
+For hosts where Shell and one-off jobs are unavailable, a first admin can be created at startup using `APP_BOOTSTRAP_ADMIN_EMAIL`, `APP_BOOTSTRAP_ADMIN_NAME`, and `APP_BOOTSTRAP_ADMIN_PASSWORD`. Set all three together in the host's secret manager. The password must be at least 16 characters and include uppercase and lowercase letters, a digit, and a symbol. Bootstrap is serialized across instances, runs only when no admin exists, and never logs the password. After `bootstrap_admin_created` appears in logs, remove all three variables and redeploy. If an administrator already exists, it logs `bootstrap_admin_skipped` without changing that account.
+
+When admin MFA is required, the first password-verified login returns an authenticator setup flow without creating a session. Finish enrollment by entering the authenticator's current code with the same username and password. Do not turn off production MFA to bootstrap the first account. Protect the setup key as a credential and deliver it only over HTTPS.
+
 ## Release sequence
 
 1. Build immutable API and frontend images from a reviewed commit; scan dependencies and container images.
