@@ -18,7 +18,7 @@ When admin MFA is required, the first password-verified login returns an authent
 
 1. Build immutable API and frontend images from a reviewed commit; scan dependencies and container images.
 2. Back up the target database and record the migration version.
-3. Run `alembic upgrade head` as the migration role from a one-off release job.
+3. Run `alembic upgrade head` as the migration role from a one-off release job, setting `MIGRATION_DATABASE_URL` to that role's PostgreSQL URL. Alembic prefers `MIGRATION_DATABASE_URL` and falls back to `APP_DATABASE_URL`; both `postgres://` and `postgresql://` URL schemes are normalized for asyncpg.
 4. Deploy API and frontend, then check `/health/live`, `/health/ready`, login, evaluator submission, admin results, and XLSX export in staging.
 5. Observe errors, latency, pool saturation, and lock contention before approving production release.
 6. Roll back application images independently. For schema rollback, use a forward corrective migration or a tested restore; do not downgrade data-bearing migrations blindly.

@@ -4,6 +4,20 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def normalize_async_database_url(url: str) -> str:
+    """Convert provider-standard PostgreSQL URLs to SQLAlchemy's asyncpg form."""
+    if url.startswith("postgres://"):
+        return "postgresql+asyncpg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+asyncpg://" + url[len("postgresql://"):]
+    return url
+
+
+def migration_database_url(runtime_url: str, migration_url: str | None = None) -> str:
+    """Use the dedicated migration credential when supplied, otherwise runtime."""
+    return normalize_async_database_url(migration_url or runtime_url)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="APP_", extra="ignore", env_ignore_empty=True)
 
