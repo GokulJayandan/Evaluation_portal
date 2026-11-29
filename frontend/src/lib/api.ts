@@ -1,4 +1,6 @@
-export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Same-origin by default (Vercel rewrites /api/* to the Render API). Local
+// Docker Compose may set NEXT_PUBLIC_API_URL to reach its published API port.
+export const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 let csrfToken = "";
 
 export function setCsrf(token: string) { csrfToken = token; }

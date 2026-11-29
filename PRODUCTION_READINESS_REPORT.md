@@ -1,48 +1,56 @@
 # Production readiness report
 
-**Overall status: BLOCKED for staging acceptance and production release.** The CI remediation is verified on the current pull request branch. Staging resources are not connected, the pull request requires an independent review, and no staging browser or load-test evidence exists. This report does not claim production readiness.
+**Overall status: BLOCKED for staging acceptance and production release.** Deployment preparation commit `59003d2` passed hosted CI. Staging resources are not connected and no live browser, ZAP, or load-test evidence exists. PR #18 still requires independent review; PR #19 is ready for review and stacked on it. This report does not claim production readiness.
 
 **Repository:** [GokulJayandan/Evaluation_portal](https://github.com/GokulJayandan/Evaluation_portal) (public; visibility unchanged)
-**Latest PR commit and CI-verified head:** `cfc9eaa` (`fix/backend-image-scan`)  
-**Application/security changes:** `27f3b92`; subsequent commits update staging documentation only.
+**Latest audited application code commit and CI-verified head:** `59003d2` (`audit/predeploy-perf-security`)
+**Audit implementation commit:** `69cee26`; `72a92f8` excludes Playwright specs from Vitest discovery.
+**Report refreshed after hosted validation of:** `59003d2` (deployment configuration)
 **Current `main` commit:** `32c07fc` (unchanged; PR is not merged)
 **Pull request:** [#18](https://github.com/GokulJayandan/Evaluation_portal/pull/18)
-**Latest verified successful CI:** [run 46162691495](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46162691495)
-**Latest PR CI:** [run 46164800787](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46164800787) (success)  
-**Duplicate push-triggered run:** [run 46164793870](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46164793870) (success)
+**Stacked audit PR:** [#19](https://github.com/GokulJayandan/Evaluation_portal/pull/19) (ready for review; targets `fix/backend-image-scan`)
+**Latest successful push CI:** [run 46187778320](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46187778320) (all four jobs passed on `59003d2`)
+**PR validation:** [run 46187782340](https://github.com/GokulJayandan/Evaluation_portal/actions/runs/46187782340) (all four jobs and SBOM uploads passed)
 
 ## Release gate summary
 
 | Area | Status | Evidence / remaining work |
 | --- | --- | --- |
-| Branch protection | **PASS** | Verified through GitHub API. `main` requires a PR, one approving review, dismissal of stale approvals, approval after latest push, up-to-date branch, all four CI checks, conversation resolution, and linear history. Admins are included; force pushes and deletion are disabled. |
-| Branch review | **BLOCKED** | PR #18 is open from `fix/backend-image-scan`; current head `cfc9eaa` has all four required jobs passing. Merge is blocked pending an independent approving review. No merge or history rewrite was performed. |
-| Hosted backend tests | **PASS** | Run 46162691495: 9 backend tests passed, including PostgreSQL-backed migration/flow checks and Redis connectivity integration checks. Hosted Linux avoids the local Windows esbuild access-denied issue. |
-| Hosted frontend verification | **PASS** | Run 46162691495: frontend tests, typecheck, lint, production build, and `npm audit` passed. |
-| Security scans | **PASS** | Run 46162691495: Gitleaks full-history scan, `pip-audit`, Semgrep, and Trivy filesystem scan passed. No credential values are reproduced here. |
-| Container scans and SBOM | **PASS** | Run 46162691495: backend, frontend, PostgreSQL, and Redis images built and scanned; configured severity gates passed. CycloneDX SBOMs were uploaded and checked (backend 153, frontend 39, PostgreSQL 164, Redis 21 components). |
-| Staging configuration | **PASS — prepared** | [Staging runbook](STAGING_DEPLOYMENT.md) defines Vercel + Render + isolated managed PostgreSQL and Redis-compatible cache topology, env var names, migration and health-check sequence, CORS/cookie validation, and safe test-data requirements. Documentation commits are included in `cfc9eaa`; hosted CI passed on that head. |
+| Branch protection | **PASS** | GitHub API verification: `main` requires PRs, one approving review, current checks (`backend`, `frontend`, `security`, `containers`), stale-review dismissal, admin enforcement, and linear history. Force pushes and deletion are disabled. |
+| Branch review | **BLOCKED** | PR #18 is open at `5fc7b3e` and still requires an independent approval. PR #19 is ready for review and stacked on it for this audit. Neither was merged; `main` remains `32c07fc`. |
+| Hosted backend tests | **PASS** | Run 46187778320: backend tests passed, including PostgreSQL migration/transaction/authorization/query-count coverage and Redis connectivity, using hosted Linux service containers. |
+| Hosted frontend verification | **PASS** | Run 46187778320: frontend tests, typecheck (including Playwright specs), lint, production build, and `npm audit` passed. The local Windows Vitest runner remains blocked by esbuild access denial; hosted Linux passed. |
+| Security scans | **PASS** | Run 46187778320: full-history Gitleaks, `pip-audit`, Semgrep, and Trivy filesystem scan passed. Local Gitleaks history/worktree scans also passed. |
+| Container scans and SBOM | **PASS** | Run 46187782340 built and smoke-tested Compose; scanned backend, frontend, PostgreSQL, and Redis images at configured HIGH/CRITICAL gates; generated and uploaded SBOM artifacts. |
+| Staging configuration | **PASS — prepared** | [Staging runbook](STAGING_DEPLOYMENT.md) documents Vercel same-origin API proxying, secure first-party cookies, Render's assigned container port, separate database roles, and the migration command. Hosted CI passed on `59003d2`. |
 | Staging deployment | **BLOCKED** | No Vercel/Render account connection, staging database/cache, approved staging hostname, or deployment authorization is available. No URL or DNS target has been invented. No production/`4c.in` deployment occurred. |
-| Playwright browser acceptance | **NOT RUN / BLOCKED** | Needs the actual staging URL and synthetic admin/evaluator accounts. The local URL is not a deployed staging environment and cannot verify provider HTTPS, CORS, or cookie behavior. |
+| Playwright browser acceptance | **NOT RUN / BLOCKED** | Test discovery and E2E TypeScript checks passed. Browser workflows need the actual staging URL and synthetic admin credentials; no application services are running locally. |
 | Staging load tests | **NOT RUN / BLOCKED** | No authorized staging target, monitoring access, or load-test window. No P95/P99, throughput, resource, or failure measurements are claimed. Never test against production. |
 | Operational/recovery audit | **BLOCKED** | Managed database backups and restore, monitoring/alerts, deployed authorization/isolation behavior, and staged export verification need provider access and evidence. |
 | Production release | **NOT APPROVED** | Production deployment is explicitly out of scope without a separate explicit approval. Outstanding product and operational release gates remain. |
 
 ## CI and change evidence
 
-The current PR head `cfc9eaa` contains the container image remediation, integration-test changes, and staging documentation updates. Both `46164800787` and `46164793870` completed successfully for backend, frontend, security, and containers. The pull request is not merged, so the `main` commit remains `32c07fc`.
+Audit commit `72a92f8`, report state `1454210`, and deployment-preparation commit `59003d2` passed hosted CI; the latest push run is `46187778320`, and PR run `46187782340` passed all four jobs, including image scans and SBOM uploads. The first run, `46182740050`, exposed that Vitest discovered the Playwright spec; the follow-up commit excludes `e2e/**`, and subsequent hosted frontend jobs passed. The audit branch remains separate. PR #19 is ready for review and stacked on PR #18, which still awaits independent approval; `main` remains `32c07fc`.
 
-The branch work does not change repository visibility or overwrite existing history. GitHub branch protection makes an approving review mandatory before merge; do not bypass that gate. The successful checks apply to PR head `cfc9eaa`. Recheck PR status and the merge commit after an independent review is recorded.
+The branch work does not change repository visibility or overwrite existing history. GitHub branch protection makes an approving review mandatory before merge; do not bypass that gate. The latest deployment-preparation changes passed hosted checks on `59003d2`. Recheck PR status and the merge commit after an independent review is recorded.
+
+## Local verification and limits
+
+- Backend: Ruff passed; 13 unit tests passed and one PostgreSQL integration module was skipped locally because PostgreSQL/Redis were not running. Hosted CI ran all 15 tests with PostgreSQL and Redis and passed.
+- Frontend: TypeScript checks (including E2E), ESLint, production build, and `npm audit` passed. The local Vitest process hit Windows esbuild access denied; hosted Linux ran all 3 tests successfully.
+- Dependencies and security: local npm audit reported zero findings. Local pip-audit queried direct pinned requirements only; hosted `pip-audit` resolved and checked dependencies. Local Gitleaks history/worktree scans passed; hosted secret, Semgrep, filesystem, and image scans passed.
+- Performance/E2E: k6 v2.4.0 installed and script inspection passed; Playwright suite discovered and typechecked. No live browser or performance workload was run without an actual staging target and synthetic accounts.
 
 ## Staging architecture and cost planning
 
-See [STAGING_DEPLOYMENT.md](STAGING_DEPLOYMENT.md) for the detailed, provider-neutral configuration. The application currently has no checked-in Render or Vercel project declaration. No external account or DNS record has been modified.
+See [STAGING_DEPLOYMENT.md](STAGING_DEPLOYMENT.md) for the detailed provider setup. Vercel Preview deployments proxy `/api/*` to the actual Render origin using server-side `API_PROXY_URL`; Render's Docker container binds its assigned `PORT`. The application currently has no checked-in provider resource declaration. No external account or DNS record has been modified.
 
-Indicative published list-price planning only (not a quote or invoice): a small Render web service at $7/month, PostgreSQL 1 GB at $19/month, and 256 MB Key Value at $10/month total about **$36/month**, before tax, usage, backups, outbound bandwidth, and any larger capacity for load tests ([Render pricing](https://render.com/pricing)). Vercel Hobby is listed at $0 for eligible personal/non-commercial use; Pro is listed at $20/month plus usage, which would make the example starting total about **$56/month** before usage ([Vercel pricing](https://vercel.com/pricing)). Confirm current terms, workload eligibility, region, storage, and backup costs in the provider accounts before provisioning. This modest starting configuration does not imply it can handle 1,000 virtual users.
+Indicative published list-price planning only (not a quote or invoice): a small Render web service at $7/month, PostgreSQL 1 GB at $19/month, and 256 MB Key Value at $10/month total about **$36/month**, before taxes and usage ([Render pricing](https://render.com/pricing)). Vercel Pro currently lists a $20/month developer seat with included usage credit; this yields an illustrative **$56/month** combined baseline before overages, backups, bandwidth, taxes, and any load-test capacity ([Vercel pricing](https://vercel.com/pricing)). Confirm current terms, region, and eligibility in the accounts before provisioning. This modest configuration does not imply capacity for 1,000 virtual users.
 
 ## Remaining blockers and decisions
 
-1. An independent authorized reviewer must approve PR #18; then verify merge and main-branch CI.
+1. An independent authorized reviewer must approve PR #18. PR #19 is stacked on its source branch and must be reviewed after #18 is merged. Verify main-branch CI after merge.
 2. The owner must connect or authorize Vercel and Render accounts for staging-only resources, choose region/budget, and provide an approved staging domain if a stable custom hostname is required. Enter secrets directly into provider secret stores, never chat or Git.
 3. Obtain actual provider-generated service URLs, create separate database migration/runtime roles, configure private PostgreSQL and cache access, set exact CORS origins and secure cookie behavior, and run migrations.
 4. Create synthetic accounts/data, execute the complete Playwright matrix and verify results, authorization boundaries, session behavior, event locking, exports, mobile layout, and error conditions.

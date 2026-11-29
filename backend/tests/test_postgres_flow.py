@@ -9,13 +9,13 @@ import pytest
 from openpyxl import load_workbook
 from decimal import Decimal
 from redis.asyncio import Redis
-from sqlalchemy import update
+from sqlalchemy import event as sqlalchemy_event, update
 from sqlalchemy.exc import DBAPIError
 
 if os.getenv("RUN_DB_INTEGRATION") != "1":
     pytest.skip("Set RUN_DB_INTEGRATION=1 with an isolated PostgreSQL database", allow_module_level=True)
 
-from app.db import SessionLocal
+from app.db import SessionLocal, engine
 from app.main import app
 from app.models import EvaluationScore, Role, User
 from app.security import hash_password
@@ -33,6 +33,20 @@ async def update_password(client, csrf, old):
         "new_password": "Secure-Integration-Password-2026!",
     })
     assert response.status_code == 200, response.text
+
+
+async def count_sql(client, path):
+    statements = []
+
+    def record_statement(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    sqlalchemy_event.listen(engine.sync_engine, "before_cursor_execute", record_statement)
+    try:
+        response = await client.get(path)
+    finally:
+        sqlalchemy_event.remove(engine.sync_engine, "before_cursor_execute", record_statement)
+    return response, statements
 
 
 @pytest.mark.asyncio
@@ -75,6 +89,12 @@ async def test_event_isolation_concurrent_evaluation_and_locking():
         })
         assert team_res.status_code == 201, team_res.text
         team_id = team_res.json()["id"]
+        for idx in range(1, 30):
+            extra_team = await admin_client.post(f"/api/v1/admin/events/{event_id}/teams", headers=csrf_headers, json={
+                "team_code": f"T-{suffix}-{idx:02d}", "name": f"Synthetic Team {idx:02d}",
+                "project_title": "Performance query-count fixture",
+            })
+            assert extra_team.status_code == 201, extra_team.text
 
         criteria_res = await admin_client.post(f"/api/v1/admin/events/{event_id}/criteria-versions", headers=csrf_headers, json={
             "criteria": [{"key": "impact", "name": "Impact", "description": "Useful impact", "max_score": "10", "decimal_places": 1, "required": True, "enabled": True, "display_order": 0}],
@@ -104,7 +124,7 @@ async def test_event_isolation_concurrent_evaluation_and_locking():
 
         for client in clients:
             teams = (await client.get(f"/api/v1/events/{event_id}/teams")).json()
-            assert [team["id"] for team in teams] == [team_id]
+            assert len(teams) == 30 and team_id in [team["id"] for team in teams]
         assert (await ev1_client.get(f"/api/v1/admin/events/{event_id}/leaderboard")).status_code == 403
 
         async def submit(client, csrf, score, idem):
@@ -119,14 +139,24 @@ async def test_event_isolation_concurrent_evaluation_and_locking():
         assert duplicate.status_code == 200
         conflict = await submit(ev1_client, tokens[0], "7.0", f"submit-{suffix}-0")
         assert conflict.status_code == 409
-        my_data = (await ev1_client.get(f"/api/v1/events/{event_id}/my-evaluations")).json()
+        my_response, my_sql = await count_sql(ev1_client, f"/api/v1/events/{event_id}/my-evaluations")
+        assert my_response.status_code == 200, my_response.text
+        my_data = my_response.json()
         assert len(my_data) == 1
         assert my_data[0]["total"] == "8.0000"
-        leaderboard = await admin_client.get(f"/api/v1/admin/events/{event_id}/leaderboard")
+        assert len(my_sql) <= 5, f"Evaluator history used {len(my_sql)} statements for one record"
+        other_evaluator_data = (await ev2_client.get(f"/api/v1/events/{event_id}/my-evaluations")).json()
+        assert len(other_evaluator_data) == 1
+        assert other_evaluator_data[0]["total"] == "6.0000"
+
+        leaderboard, leaderboard_sql = await count_sql(admin_client, f"/api/v1/admin/events/{event_id}/leaderboard")
         assert leaderboard.status_code == 200, leaderboard.text
         assert leaderboard.json()["items"][0]["average_score"] == "7.0000"
-        result_data = await admin_client.get(f"/api/v1/admin/events/{event_id}/results")
+        assert len(leaderboard_sql) <= 5, f"Leaderboard used {len(leaderboard_sql)} statements for 30 teams"
+        result_data, result_sql = await count_sql(admin_client, f"/api/v1/admin/events/{event_id}/results")
+        assert result_data.status_code == 200, result_data.text
         assert len(result_data.json()["items"][0]["evaluations"]) == 2
+        assert len(result_sql) <= 7, f"Results used {len(result_sql)} statements for 30 teams"
         export = await admin_client.post(f"/api/v1/admin/events/{event_id}/export", headers=csrf_headers)
         assert export.status_code == 200
         workbook = load_workbook(BytesIO(export.content), data_only=False)

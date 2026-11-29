@@ -775,11 +775,17 @@ async def submit_evaluation(event_id: uuid.UUID, team_id: uuid.UUID, payload: Ev
 async def my_evaluations(event_id: uuid.UUID, user: User = Depends(evaluator_user), _: User = Depends(current_session), db: AsyncSession = Depends(get_db)):
     await event_member(event_id, user, db)
     rows = (await db.execute(select(Evaluation).where(Evaluation.event_id == event_id, Evaluation.evaluator_id == user.id).order_by(Evaluation.updated_at.desc()).limit(200))).scalars().all()
-    output = []
-    for row in rows:
-        scores = (await db.execute(select(EvaluationScore).where(EvaluationScore.evaluation_id == row.id))).scalars().all()
-        output.append(eval_result(row, scores))
-    return output
+    if not rows:
+        return []
+    scores = (await db.execute(
+        select(EvaluationScore)
+        .where(EvaluationScore.evaluation_id.in_([row.id for row in rows]))
+        .order_by(EvaluationScore.criterion_id)
+    )).scalars().all()
+    scores_by_evaluation: dict[uuid.UUID, list[EvaluationScore]] = {}
+    for score in scores:
+        scores_by_evaluation.setdefault(score.evaluation_id, []).append(score)
+    return [eval_result(row, scores_by_evaluation.get(row.id, [])) for row in rows]
 
 
 @app.get("/api/v1/evaluator/dashboard")
@@ -796,16 +802,40 @@ async def leaderboard(event_id: uuid.UUID, _: User = Depends(admin_user), db: As
     event = await db.get(Event, event_id)
     if not event:
         raise HTTPException(404, "Event not found")
-    teams = (await db.execute(select(Team).where(Team.event_id == event_id, Team.status == "ACTIVE").order_by(Team.team_code))).scalars().all()
-    rows = []
-    for team in teams:
-        evaluations = (await db.execute(select(Evaluation).where(Evaluation.event_id == event_id, Evaluation.team_id == team.id, Evaluation.state == RecordState.SUBMITTED))).scalars().all()
-        totals = []
-        for evaluation in evaluations:
-            score = (await db.execute(select(func.coalesce(func.sum(EvaluationScore.score), 0)).where(EvaluationScore.evaluation_id == evaluation.id))).scalar_one()
-            totals.append(Decimal(score))
-        avg = sum(totals, Decimal(0)) / len(totals) if totals else None
-        rows.append({"team_id": str(team.id), "team_code": team.team_code, "team_name": team.name, "evaluation_count": len(totals), "average_score": str(avg.quantize(Decimal('0.0001'))) if avg is not None else None})
+    evaluation_totals = (
+        select(
+            Evaluation.id.label("evaluation_id"),
+            Evaluation.team_id.label("team_id"),
+            func.coalesce(func.sum(EvaluationScore.score), Decimal(0)).label("total_score"),
+        )
+        .outerjoin(EvaluationScore, EvaluationScore.evaluation_id == Evaluation.id)
+        .where(Evaluation.event_id == event_id, Evaluation.state == RecordState.SUBMITTED)
+        .group_by(Evaluation.id, Evaluation.team_id)
+        .subquery()
+    )
+    aggregate_rows = (await db.execute(
+        select(
+            Team.id,
+            Team.team_code,
+            Team.name,
+            func.count(evaluation_totals.c.evaluation_id),
+            func.avg(evaluation_totals.c.total_score),
+        )
+        .outerjoin(evaluation_totals, evaluation_totals.c.team_id == Team.id)
+        .where(Team.event_id == event_id, Team.status == "ACTIVE")
+        .group_by(Team.id, Team.team_code, Team.name)
+        .order_by(Team.team_code)
+    )).all()
+    rows = [
+        {
+            "team_id": str(team_id),
+            "team_code": team_code,
+            "team_name": team_name,
+            "evaluation_count": count,
+            "average_score": str(Decimal(average).quantize(Decimal("0.0001"))) if average is not None else None,
+        }
+        for team_id, team_code, team_name, count, average in aggregate_rows
+    ]
     rows.sort(key=lambda item: Decimal(item["average_score"]) if item["average_score"] is not None else Decimal(-1), reverse=True)
     rank, previous = 0, None
     for index, row in enumerate(rows, 1):
@@ -820,23 +850,64 @@ async def leaderboard(event_id: uuid.UUID, _: User = Depends(admin_user), db: As
 @app.get("/api/v1/admin/events/{event_id}/results")
 async def results(event_id: uuid.UUID, user: User = Depends(admin_user), db: AsyncSession = Depends(get_db)):
     base = await leaderboard(event_id, user, db)
-    for row in base["items"]:
-        team_id = uuid.UUID(row["team_id"])
-        submitted = (await db.execute(select(Evaluation).where(Evaluation.event_id == event_id, Evaluation.team_id == team_id, Evaluation.state == RecordState.SUBMITTED))).scalars().all()
-        detail = []
-        for evaluation in submitted:
-            evaluator = await db.get(User, evaluation.evaluator_id)
-            scores = (await db.execute(select(EvaluationScore, Criterion.name).join(Criterion, Criterion.id == EvaluationScore.criterion_id).where(EvaluationScore.evaluation_id == evaluation.id))).all()
-            detail.append({"evaluator_id": str(evaluation.evaluator_id), "evaluator_name": evaluator.display_name if evaluator else "Inactive evaluator", "evaluation_id": str(evaluation.id), "revision": evaluation.revision, "scores": [{"criterion_id": str(s.criterion_id), "criterion_name": name, "score": str(s.score), "comment": s.comment} for s, name in scores]})
-        row["evaluations"] = detail
-        criterion_rows = (await db.execute(
-            select(Criterion.id, Criterion.name, func.avg(EvaluationScore.score), func.count(EvaluationScore.score))
-            .join(EvaluationScore, EvaluationScore.criterion_id == Criterion.id)
-            .join(Evaluation, Evaluation.id == EvaluationScore.evaluation_id)
-            .where(Evaluation.event_id == event_id, Evaluation.team_id == team_id, Evaluation.state == RecordState.SUBMITTED)
-            .group_by(Criterion.id, Criterion.name)
+    items = base["items"]
+    if not items:
+        return base
+    team_ids = [uuid.UUID(item["team_id"]) for item in items]
+    submitted_rows = (await db.execute(
+        select(Evaluation, User.display_name)
+        .join(User, User.id == Evaluation.evaluator_id)
+        .where(
+            Evaluation.event_id == event_id,
+            Evaluation.team_id.in_(team_ids),
+            Evaluation.state == RecordState.SUBMITTED,
+        )
+        .order_by(Evaluation.team_id, Evaluation.created_at, Evaluation.id)
+    )).all()
+    evaluation_ids = [evaluation.id for evaluation, _ in submitted_rows]
+    score_rows = []
+    if evaluation_ids:
+        score_rows = (await db.execute(
+            select(Evaluation.team_id, EvaluationScore, Criterion.name)
+            .join(EvaluationScore, EvaluationScore.evaluation_id == Evaluation.id)
+            .join(Criterion, Criterion.id == EvaluationScore.criterion_id)
+            .where(Evaluation.id.in_(evaluation_ids))
+            .order_by(Evaluation.team_id, Evaluation.id, Criterion.display_order)
         )).all()
-        row["criterion_averages"] = [{"criterion_id": str(cid), "criterion_name": name, "average_score": str(Decimal(avg).quantize(Decimal("0.0001"))), "score_count": count} for cid, name, avg, count in criterion_rows]
+    scores_by_evaluation: dict[uuid.UUID, list[dict]] = {}
+    criterion_totals: dict[tuple[uuid.UUID, uuid.UUID], tuple[Decimal, int, str]] = {}
+    for team_id, score, criterion_name in score_rows:
+        scores_by_evaluation.setdefault(score.evaluation_id, []).append({
+            "criterion_id": str(score.criterion_id),
+            "criterion_name": criterion_name,
+            "score": str(score.score),
+            "comment": score.comment,
+        })
+        key = (team_id, score.criterion_id)
+        total, count, _ = criterion_totals.get(key, (Decimal(0), 0, criterion_name))
+        criterion_totals[key] = (total + score.score, count + 1, criterion_name)
+    details_by_team: dict[uuid.UUID, list[dict]] = {}
+    for evaluation, evaluator_name in submitted_rows:
+        details_by_team.setdefault(evaluation.team_id, []).append({
+            "evaluator_id": str(evaluation.evaluator_id),
+            "evaluator_name": evaluator_name,
+            "evaluation_id": str(evaluation.id),
+            "revision": evaluation.revision,
+            "scores": scores_by_evaluation.get(evaluation.id, []),
+        })
+    averages_by_team: dict[uuid.UUID, list[dict]] = {}
+    for (team_id, criterion_id), (total, count, criterion_name) in criterion_totals.items():
+        average = (total / count).quantize(Decimal("0.0001"))
+        averages_by_team.setdefault(team_id, []).append({
+            "criterion_id": str(criterion_id),
+            "criterion_name": criterion_name,
+            "average_score": str(average),
+            "score_count": count,
+        })
+    for item in items:
+        team_id = uuid.UUID(item["team_id"])
+        item["evaluations"] = details_by_team.get(team_id, [])
+        item["criterion_averages"] = averages_by_team.get(team_id, [])
     return base
 
 
