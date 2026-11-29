@@ -24,3 +24,14 @@ When admin MFA is required, the first password-verified login returns an authent
 6. Roll back application images independently. For schema rollback, use a forward corrective migration or a tested restore; do not downgrade data-bearing migrations blindly.
 
 The repository contains local Dockerfiles and Compose only. No hosting provider, DNS, TLS certificate, production secrets, or production deployment is configured here. Confirm the actual provider's health checks, trusted proxy settings, cookie domain, CORS origin, and database TLS parameters before release.
+
+## Manual production database migration
+
+For hosts without a pre-deploy command or one-off shell, the repository provides `.github/workflows/production-database-migration.yml`. Before running it:
+
+1. Back up the production database and verify that the backup is usable.
+2. In GitHub, create/open the `production` environment under **Settings → Environments** and add `MIGRATION_DATABASE_URL` as an environment secret. Use the database provider's external TLS connection URL because the GitHub runner is outside the provider's private network. Prefer a dedicated migration role; never paste the URL into a commit, issue, or chat.
+3. Open **Actions → Production database migration → Run workflow**, select `main`, and check the confirmation box only after verifying the target database and backup.
+4. Confirm the run completes and records the expected Alembic head. Then deploy the backend from `main` and verify `/health/ready` and sign-in.
+
+The workflow does not create backups and does not run automatically. Keep the runtime `APP_DATABASE_URL` on a restricted application role; do not use the database owner credential as the web service's runtime credential. Keep migration credentials out of the Vercel project.
