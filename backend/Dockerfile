@@ -13,6 +13,7 @@ RUN apt-get update \
 COPY backend/app ./app
 COPY backend/alembic ./alembic
 COPY backend/alembic.ini ./alembic.ini
+COPY scripts/deploy_preflight.py ./deploy_preflight.py
 RUN useradd --create-home --uid 10001 appuser
 USER 10001:10001
 EXPOSE 8000

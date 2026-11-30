@@ -6,15 +6,18 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from decimal import Decimal
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 import structlog
-from sqlalchemy import and_, case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from alembic.script import ScriptDirectory
 
 from .config import get_settings
 from .bootstrap import bootstrap_first_admin
@@ -169,7 +172,17 @@ async def live():
 
 @app.get("/health/ready", tags=["health"])
 async def ready(db: AsyncSession = Depends(get_db)):
-    await db.execute(select(1))
+    try:
+        result = await db.execute(text("SELECT version_num FROM alembic_version"))
+        applied = set(result.scalars().all())
+    except SQLAlchemyError as exc:
+        logger.warning("readiness_check_failed", extra={"reason": "database_or_migrations_unavailable"})
+        raise HTTPException(503, "Database is unavailable or migrations have not been applied") from exc
+
+    migrations_dir = Path(__file__).resolve().parent.parent / "alembic"
+    expected = set(ScriptDirectory(str(migrations_dir)).get_heads())
+    if not applied or applied != expected:
+        raise HTTPException(503, "Database migrations are not up to date")
     return {"status": "ready"}
 
 

@@ -42,12 +42,23 @@ Production environment secrets:
 
 1. Build immutable API and frontend images from a reviewed commit; scan dependencies and container images.
 2. Back up the target database and record the migration version.
-3. Run `alembic upgrade head` as the migration role from a one-off release job, setting `MIGRATION_DATABASE_URL` to that role's PostgreSQL URL. Alembic prefers `MIGRATION_DATABASE_URL` and falls back to `APP_DATABASE_URL`; both `postgres://` and `postgresql://` URL schemes are normalized for asyncpg.
+3. Run `python deploy_preflight.py migration` and then `python -m app.migrate` as a one-off release job with the dedicated `MIGRATION_DATABASE_URL`. The hosted migration command refuses to run without that credential; direct `APP_DATABASE_URL` migration is retained only for local/CI workflows.
 4. Deploy API and frontend, then check `/health/live`, `/health/ready`, login, evaluator submission, admin results, and XLSX export in staging.
 5. Observe errors, latency, pool saturation, and lock contention before approving production release.
 6. Roll back application images independently. For schema rollback, use a forward corrective migration or a tested restore; do not downgrade data-bearing migrations blindly.
 
 The repository contains local Dockerfiles and Compose only. No hosting provider, DNS, TLS certificate, production secrets, or production deployment is configured here. Confirm the actual provider's health checks, trusted proxy settings, cookie domain, CORS origin, and database TLS parameters before release.
+
+## Portable release checks
+
+- Keep the app provider-neutral: use the same backend container, PostgreSQL schema migrations, runtime/release environment variables, health endpoints, and frontend build across hosts. Provider dashboard steps belong in `STAGING_DEPLOYMENT.md`.
+- Run `python scripts/deploy_preflight.py api` before the API release and `python scripts/deploy_preflight.py vercel` before a Vercel build. The preflight validates names, URL formats, security flags, and placeholders without showing secrets.
+- For a hosted schema change, provide `MIGRATION_DATABASE_URL` only to a one-off release job and run `python deploy_preflight.py migration`, then `python -m app.migrate` from the backend image. It never falls back to the restricted runtime DB role. Do not put the migration credential in the long-running API service and do not start new API workers until the release job succeeds.
+- Configure `/health/ready` as the provider readiness check. It is unhealthy when the database is unavailable or its Alembic revision differs from the application image. `/health/live` only confirms the process is alive.
+- For Vercel's same-origin API rewrite, use `API_PROXY_TARGET` with the exact HTTPS API origin and leave `NEXT_PUBLIC_API_URL` unset. For another frontend host, configure equivalent same-origin routing or explicitly configure the API origin, exact CORS origins, and browser cookie behavior.
+- `APP_BOOTSTRAP_ADMIN_*` variables are optional and only create an administrator when no admin exists. Set all three together for first setup, then remove them; they never reset an existing admin.
+
+These checks reduce configuration mistakes but do not replace the selected host's availability, backup, scaling, cost, and security review. The safe Render and Vercel env templates contain placeholders only, not deployment-ready values.
 
 ## Manual production database migration
 

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -59,11 +60,56 @@ class Settings(BaseSettings):
                 raise ValueError("Initial admin bootstrap password must be 16+ characters with uppercase, lowercase, a digit, and a symbol")
             if not self.bootstrap_admin_email.strip() or not self.bootstrap_admin_name.strip():
                 raise ValueError("Initial admin bootstrap email and name cannot be blank")
-        if self.environment == "production":
+        if self.environment.casefold() == "production":
             if not self.cookie_secure or not self.require_admin_mfa:
                 raise ValueError("Production requires secure cookies and APP_REQUIRE_ADMIN_MFA=true")
-            if "change-this" in self.session_secret.get_secret_value() or "change-before" in self.mfa_encryption_secret.get_secret_value():
-                raise ValueError("Production session and MFA encryption secrets must be replaced")
+            session_secret = self.session_secret.get_secret_value()
+            mfa_secret = self.mfa_encryption_secret.get_secret_value()
+            if len(session_secret.encode("utf-8")) < 32 or len(mfa_secret.encode("utf-8")) < 32:
+                raise ValueError("Production session and MFA encryption secrets must each contain at least 32 bytes")
+            if session_secret == mfa_secret:
+                raise ValueError("Production session and MFA encryption secrets must be different")
+            default_markers = ("change-this", "change-before", "local-development-secret", "local-mfa-key")
+            if any(
+                marker in session_secret.casefold() or marker in mfa_secret.casefold()
+                for marker in default_markers
+            ):
+                raise ValueError("Production session and MFA encryption secrets must be generated secrets, not defaults")
+
+            try:
+                database = urlsplit(normalize_async_database_url(self.database_url))
+                _ = database.port
+            except ValueError as exc:
+                raise ValueError("Production APP_DATABASE_URL must be a valid PostgreSQL URL") from exc
+            if (
+                database.scheme != "postgresql+asyncpg"
+                or not database.hostname
+                or database.hostname.casefold() in {"localhost", "127.0.0.1"}
+                or not database.path.strip("/")
+                or not database.username
+                or not database.password
+            ):
+                raise ValueError("Production APP_DATABASE_URL must use a remote PostgreSQL host, database, and restricted runtime credentials")
+
+            if not self.cors_origins:
+                raise ValueError("Production APP_CORS_ORIGINS must list the exact HTTPS frontend origin")
+            for origin in self.cors_origins:
+                try:
+                    parsed_origin = urlsplit(origin)
+                    _ = parsed_origin.port
+                except ValueError as exc:
+                    raise ValueError("Production APP_CORS_ORIGINS contains an invalid origin") from exc
+                if (
+                    parsed_origin.scheme != "https"
+                    or not parsed_origin.hostname
+                    or parsed_origin.username
+                    or parsed_origin.password
+                    or parsed_origin.path
+                    or parsed_origin.query
+                    or parsed_origin.fragment
+                    or "*" in origin
+                ):
+                    raise ValueError("Production APP_CORS_ORIGINS must contain exact HTTPS origins without wildcards or paths")
         return self
 
 
