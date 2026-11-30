@@ -11,6 +11,9 @@ the "Production admin recovery" GitHub workflow (or an operator shell) with:
 
 Modes:
     check  read-only; reports booleans/counts only, never user data or hashes
+    create creates the first admin only when no admin exists at all (for
+           when startup bootstrap did not run); needs CREATE_CONFIRMATION_PHRASE
+           and ADMIN_RECOVERY_NAME (optional, default "Administrator")
     reset  sets a new password for exactly one active admin, revokes its
            sessions, forces a password change at next sign-in, optionally
            clears its MFA enrollment, and writes an audit log row
@@ -33,7 +36,10 @@ from .models import AdminMFA, AuditLog, Role, Session as LoginSession, User
 from .security import hash_password, verify_password
 
 CONFIRMATION_PHRASE = "RESET ONE ADMIN"
+CREATE_CONFIRMATION_PHRASE = "CREATE FIRST ADMIN"
 RECOVERY_ACTION = "ADMIN_CREDENTIAL_RECOVERED"
+CREATE_ACTION = "FIRST_ADMIN_CREATED_MANUALLY"
+_BOOTSTRAP_LOCK_ID = 684_209_177  # shared with app.bootstrap so the two never race
 _RECOVERY_LOCK_ID = 684_209_178
 
 
@@ -186,6 +192,44 @@ async def reset(db: AsyncSession, email: str, password: str, confirmation: str, 
     return ResetResult(user_id=str(user.id), sessions_revoked=revoked.rowcount, mfa_reset=mfa_reset)
 
 
+@dataclass(frozen=True)
+class CreateResult:
+    user_id: str
+
+
+async def create_first_admin(db: AsyncSession, email: str, name: str, password: str, confirmation: str, run_reference: str | None = None) -> CreateResult:
+    """Create the first admin, refusing if any admin (or that email) exists."""
+    if confirmation != CREATE_CONFIRMATION_PHRASE:
+        raise RecoveryError(f"Confirmation must be exactly '{CREATE_CONFIRMATION_PHRASE}'")
+    identifier = email.strip().lower()
+    display_name = " ".join(name.split())
+    if not identifier or "@" not in identifier:
+        raise RecoveryError("ADMIN_RECOVERY_EMAIL must be the admin's email address")
+    if not display_name:
+        raise RecoveryError("Admin display name cannot be blank")
+    if not strong_password(password):
+        raise RecoveryError("ADMIN_RECOVERY_PASSWORD must be 16+ characters with uppercase, lowercase, a digit, and a symbol")
+
+    async with db.begin():
+        await db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": _BOOTSTRAP_LOCK_ID})
+        admins = (await db.execute(select(func.count()).select_from(User).where(User.role == Role.ADMIN))).scalar_one()
+        if admins:
+            raise RecoveryError(f"{admins} administrator account(s) already exist; use check/reset instead")
+        taken = (await db.execute(select(User.id).where(func.lower(User.email) == identifier))).scalar_one_or_none()
+        if taken is not None:
+            raise RecoveryError("A non-admin account already uses that email; refusing")
+        user = User(role=Role.ADMIN, email=identifier, display_name=display_name,
+                    password_hash=hash_password(password), must_change_password=True)
+        db.add(user)
+        await db.flush()
+        db.add(AuditLog(
+            action=CREATE_ACTION, target_type="user", target_id=str(user.id),
+            after_data={"role": "ADMIN", "must_change_password": True, "channel": "manual-recovery"},
+            request_id=(run_reference or None) and run_reference[:80],
+        ))
+    return CreateResult(user_id=str(user.id))
+
+
 def _env(name: str, required: bool = True) -> str | None:
     value = os.environ.get(name)
     if required and not value:
@@ -206,6 +250,17 @@ async def run(mode: str) -> int:
                 for line in report.lines():
                     print(line)
                 return 0
+            if mode == "create":
+                created = await create_first_admin(
+                    db,
+                    email,
+                    os.environ.get("ADMIN_RECOVERY_NAME") or "Administrator",
+                    _env("ADMIN_RECOVERY_PASSWORD"),
+                    os.environ.get("ADMIN_RECOVERY_CONFIRM", ""),
+                    os.environ.get("GITHUB_RUN_ID"),
+                )
+                print(f"first_admin_created user_id={created.user_id} target_email={mask_email(email)} must_change_password=true")
+                return 0
             result = await reset(
                 db,
                 email,
@@ -224,7 +279,7 @@ async def run(mode: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["check", "reset"])
+    parser.add_argument("mode", choices=["check", "create", "reset"])
     args = parser.parse_args(argv)
     try:
         return asyncio.run(run(args.mode))

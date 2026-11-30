@@ -34,6 +34,8 @@ Production environment secrets:
 
 `check` is read-only. It prints only booleans, counts, the schema revision and the time of the latest failed login. It never prints user data or hashes. If `latest_failed_login_at` matches a sign-in you just tried, the workflow and the API are using the same database.
 
+`create` is for when `check` shows `admin_count=0`, which means startup bootstrap never ran. It requires the confirmation input `CREATE FIRST ADMIN` and refuses if any admin exists. It creates the admin from `ADMIN_RECOVERY_EMAIL` and `ADMIN_RECOVERY_PASSWORD` with the `admin_name` input, forces a password change at first sign-in, and writes a `FIRST_ADMIN_CREATED_MANUALLY` audit row. It shares bootstrap's lock, so the two can't both create an admin.
+
 `reset` requires the confirmation input `RESET ONE ADMIN`. It refuses anything except exactly one active admin with that email. In one transaction it sets the new password, forces a password change at the next sign-in, revokes the admin's sessions, and writes an `ADMIN_CREDENTIAL_RECOVERED` audit row tagged with the workflow run ID. MFA enrollment is cleared only when `reset_mfa` is checked; use that only if the authenticator is lost. After you sign in and change the password, delete `ADMIN_RECOVERY_PASSWORD`.
 
 ## Release sequence

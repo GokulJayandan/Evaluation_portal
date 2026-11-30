@@ -179,3 +179,63 @@ async def test_reset_refuses_non_admin_inactive_and_unknown(admin_with_mfa):
         async with SessionLocal() as db:
             user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
             assert user is None or verify_password(user.password_hash, OLD_PASSWORD)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("email", "name", "password", "confirmation", "message"), [
+    ("admin@example.com", "Admin", NEW_PASSWORD, CONFIRMATION_PHRASE, "CREATE FIRST ADMIN"),
+    ("admin@example.com", "Admin", NEW_PASSWORD, "", "CREATE FIRST ADMIN"),
+    ("not-an-email", "Admin", NEW_PASSWORD, recover_admin.CREATE_CONFIRMATION_PHRASE, "email address"),
+    ("admin@example.com", "   ", NEW_PASSWORD, recover_admin.CREATE_CONFIRMATION_PHRASE, "display name"),
+    ("admin@example.com", "Admin", "weak", recover_admin.CREATE_CONFIRMATION_PHRASE, r"16\+ characters"),
+])
+async def test_create_validates_before_database(email, name, password, confirmation, message):
+    with pytest.raises(RecoveryError, match=message):
+        await recover_admin.create_first_admin(_NoDb(), email, name, password, confirmation)
+
+
+@db_only
+async def test_create_refuses_when_any_admin_exists(admin_with_mfa):
+    async with SessionLocal() as db:
+        with pytest.raises(RecoveryError, match="already exist"):
+            await recover_admin.create_first_admin(db, f"new-{uuid4().hex[:8]}@example.com", "New Admin", NEW_PASSWORD, recover_admin.CREATE_CONFIRMATION_PHRASE)
+
+
+@db_only
+async def test_create_first_admin_on_empty_database_then_login():
+    """Use a throwaway database so 'no admin exists' is actually true."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from app.config import get_settings, normalize_async_database_url
+    from app.models import Base
+
+    base_url = make_url(normalize_async_database_url(get_settings().database_url))
+    scratch = f"recover_{uuid4().hex[:10]}"
+    admin_engine = create_async_engine(base_url, isolation_level="AUTOCOMMIT")
+    async with admin_engine.connect() as conn:
+        await conn.exec_driver_sql(f'CREATE DATABASE "{scratch}"')
+    scratch_engine = create_async_engine(base_url.set(database=scratch))
+    try:
+        async with scratch_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(scratch_engine, class_=AsyncSession, expire_on_commit=False)
+        async with factory() as db:
+            created = await recover_admin.create_first_admin(db, "First.Admin@Example.com", "  First   Admin ", NEW_PASSWORD, recover_admin.CREATE_CONFIRMATION_PHRASE, "run-9")
+        async with factory() as db:
+            user = await db.get(User, __import__("uuid").UUID(created.user_id))
+            assert user.role == Role.ADMIN and user.email == "first.admin@example.com" and user.display_name == "First Admin"
+            assert user.must_change_password is True and verify_password(user.password_hash, NEW_PASSWORD)
+            log = (await db.execute(select(AuditLog).where(AuditLog.action == recover_admin.CREATE_ACTION))).scalar_one()
+            assert log.target_id == created.user_id and log.request_id == "run-9"
+            assert NEW_PASSWORD not in str(log.after_data)
+            report = await recover_admin.check(db, "first.admin@example.com", NEW_PASSWORD)
+            assert report.admin_count == 1 and report.email_matches_admin and report.password_verifies
+        async with factory() as db:
+            with pytest.raises(RecoveryError, match="already exist"):
+                await recover_admin.create_first_admin(db, "second@example.com", "Second", NEW_PASSWORD, recover_admin.CREATE_CONFIRMATION_PHRASE)
+    finally:
+        await scratch_engine.dispose()
+        async with admin_engine.connect() as conn:
+            await conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{scratch}" WITH (FORCE)')
+        await admin_engine.dispose()
