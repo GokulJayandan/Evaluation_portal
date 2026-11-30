@@ -14,6 +14,19 @@ For hosts where Shell and one-off jobs are unavailable, a first admin can be cre
 
 When admin MFA is required, the first password-verified login returns an authenticator setup flow without creating a session. Finish enrollment by entering the authenticator's current code with the same username and password. Do not turn off production MFA to bootstrap the first account. Protect the setup key as a credential and deliver it only over HTTPS.
 
+## Admin access recovery
+
+Bootstrap never changes an existing admin. To diagnose or recover one existing admin, use the manual **Production admin recovery** workflow (`.github/workflows/production-admin-recovery.yml`). It runs `python -m app.recover_admin` against the database in the `production` environment's `MIGRATION_DATABASE_URL` secret, which must be the same database as the runtime `APP_DATABASE_URL`. Nothing runs at application startup.
+
+Production environment secrets:
+
+- `ADMIN_RECOVERY_EMAIL`: the email of the admin to inspect or recover.
+- `ADMIN_RECOVERY_PASSWORD`: for `reset`, the new password (16+ characters with uppercase, lowercase, digit, symbol). For `check`, an optional password to test.
+
+`check` is read-only. It prints only booleans, counts, the schema revision and the time of the latest failed login. It never prints user data or hashes. If `latest_failed_login_at` matches a sign-in you just tried, the workflow and the API are using the same database.
+
+`reset` requires the confirmation input `RESET ONE ADMIN`. It refuses anything except exactly one active admin with that email. In one transaction it sets the new password, forces a password change at the next sign-in, revokes the admin's sessions, and writes an `ADMIN_CREDENTIAL_RECOVERED` audit row tagged with the workflow run ID. MFA enrollment is cleared only when `reset_mfa` is checked; use that only if the authenticator is lost. After you sign in and change the password, delete `ADMIN_RECOVERY_PASSWORD`.
+
 ## Release sequence
 
 1. Build immutable API and frontend images from a reviewed commit; scan dependencies and container images.

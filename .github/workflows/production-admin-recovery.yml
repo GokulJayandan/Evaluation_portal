@@ -1,0 +1,75 @@
+name: Production admin recovery
+
+# Manual only. "check" is read-only. "reset" changes exactly one active admin
+# identified by the ADMIN_RECOVERY_EMAIL environment secret, and requires the
+# exact confirmation phrase. Secrets are never echoed; GitHub also masks them.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = read-only diagnosis; reset = set new password for ONE admin"
+        required: true
+        type: choice
+        options: [check, reset]
+        default: check
+      confirmation:
+        description: "For reset, type exactly: RESET ONE ADMIN"
+        required: false
+        type: string
+        default: ""
+      reset_mfa:
+        description: "Reset only: also clear the admin's MFA enrollment (use only if the authenticator is lost)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-admin-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ADMIN_RECOVERY_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      ADMIN_RECOVERY_EMAIL: ${{ secrets.ADMIN_RECOVERY_EMAIL }}
+      ADMIN_RECOVERY_PASSWORD: ${{ secrets.ADMIN_RECOVERY_PASSWORD }}
+      RECOVERY_MODE: ${{ inputs.mode }}
+      ADMIN_RECOVERY_CONFIRM: ${{ inputs.confirmation }}
+      ADMIN_RECOVERY_RESET_MFA: ${{ inputs.reset_mfa }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Validate inputs and secrets
+        run: |
+          missing=""
+          [ -n "$ADMIN_RECOVERY_DATABASE_URL" ] || missing="$missing MIGRATION_DATABASE_URL"
+          [ -n "$ADMIN_RECOVERY_EMAIL" ] || missing="$missing ADMIN_RECOVERY_EMAIL"
+          if [ "$RECOVERY_MODE" = "reset" ] && [ -z "$ADMIN_RECOVERY_PASSWORD" ]; then
+            missing="$missing ADMIN_RECOVERY_PASSWORD"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::Add these secrets to the production GitHub environment:$missing"
+            exit 1
+          fi
+          if [ "$RECOVERY_MODE" = "reset" ] && [ "$ADMIN_RECOVERY_CONFIRM" != "RESET ONE ADMIN" ]; then
+            echo "::error::Reset requires the confirmation input to be exactly: RESET ONE ADMIN"
+            exit 1
+          fi
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run admin recovery
+        run: python -m app.recover_admin "$RECOVERY_MODE"

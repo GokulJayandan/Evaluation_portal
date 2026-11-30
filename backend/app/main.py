@@ -223,7 +223,8 @@ async def login(payload: LoginIn, request: Request, response: Response, db: Asyn
         if step is None:
             audit(db, user, "MFA_FAILED", "user", str(user.id), request_id=request.headers.get("X-Request-ID"))
             await db.commit()
-            raise HTTPException(401, "Invalid credentials")
+            # The password was already verified; say so, so a stale code is not mistaken for a bad password.
+            raise HTTPException(401, "Invalid authenticator code")
         mfa.last_used_step = step
     await reset_login_throttle(db, payload.identifier, remote)
     token, csrf = new_session_secret(), new_csrf_token()
