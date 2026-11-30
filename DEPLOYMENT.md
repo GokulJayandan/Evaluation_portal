@@ -14,6 +14,15 @@ For hosts where Shell and one-off jobs are unavailable, a first admin can be cre
 
 When admin MFA is required, the first password-verified login returns an authenticator setup flow without creating a session. Finish enrollment by entering the authenticator's current code with the same username and password. Do not turn off production MFA to bootstrap the first account. Protect the setup key as a credential and deliver it only over HTTPS.
 
+## Vercel frontend with a separately hosted API (e.g. Render)
+
+`*.vercel.app` and `*.onrender.com` are different sites, so a session cookie set by the API is treated as a third-party cookie. Browsers do not send `SameSite=Lax` cookies on cross-site requests, and many block third-party cookies entirely. Login can then succeed and the next request still returns 401. Use the built-in same-origin proxy instead:
+
+- In Vercel, set `API_PROXY_TARGET` to the API origin, for example `https://evaluation-portal.onrender.com` (no path, no trailing slash). The browser then calls `/api/*` on the Vercel domain and Next.js forwards it to the API, so the cookie is first-party.
+- `NEXT_PUBLIC_API_URL` is ignored while `API_PROXY_TARGET` is set; you can delete it.
+- Redeploy the frontend after changing either variable, because both are read at build time.
+- On the API, leave `APP_COOKIE_DOMAIN` unset and keep `APP_COOKIE_SECURE=true`. The default `APP_COOKIE_SAMESITE=lax` is correct with the proxy.
+
 ## Admin access recovery
 
 Bootstrap never changes an existing admin. To diagnose or recover one existing admin, use the manual **Production admin recovery** workflow (`.github/workflows/production-admin-recovery.yml`). It runs `python -m app.recover_admin` against the database in the `production` environment's `MIGRATION_DATABASE_URL` secret, which must be the same database as the runtime `APP_DATABASE_URL`. Nothing runs at application startup.
